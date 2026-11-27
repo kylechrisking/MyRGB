@@ -68,6 +68,15 @@ Microsoft.Extensions.Logging
 Copyright (c) .NET Foundation and Contributors. MIT License. https://github.com/dotnet/runtime
 
 
+Microsoft Edge WebView2 SDK (Microsoft.Web.WebView2)
+----------------------------------------------------
+Copyright (C) Microsoft Corporation. BSD 3-Clause License.
+https://www.nuget.org/packages/Microsoft.Web.WebView2
+
+MyRGB ships the SDK's small wrapper and loader files only. The Edge engine that draws web page
+wallpapers is the WebView2 Runtime already on Windows; MyRGB does not ship or install it.
+
+
 LibreHardwareMonitorLib 0.9.6, DiskInfoToolkit 1.1.2, RAMSPDToolkit-NDD 1.4.2
 -----------------------------------------------------------------------------
 Copyright (c) LibreHardwareMonitor contributors; DiskInfoToolkit and RAMSPDToolkit by Blacktempel.

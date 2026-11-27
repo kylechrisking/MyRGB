@@ -22,7 +22,14 @@ public enum WallpaperSource
     Picture,
     /// <summary>A video file, looping, without sound.</summary>
     Video,
+    /// <summary>A web page, from the internet or an .html file on this PC, without sound.</summary>
+    Web,
+    /// <summary>Pictures, videos and web pages in turn, a new one every few minutes.</summary>
+    Playlist,
 }
+
+/// <summary>What the screens show right now: a picture, video or web page and which one, or an effect (no item).</summary>
+public sealed record WallpaperShown(WallpaperSource Kind, string? Item);
 
 /// <summary>
 /// Draws MyRGB's wallpaper: the chosen preset's effect on a coarse grid that spans every screen,
@@ -69,6 +76,14 @@ public sealed class WallpaperRenderer : IDisposable
     private bool _videoHasFrame;
     private DateTime _powerCheckedAt;
 
+    // Playlist: which item is up and since when (wallpaper thread only).
+    private List<string>? _playlistFor;
+    private int _playlistIndex = -1;
+    private double _playlistSince;
+    private volatile bool _skip;
+    private readonly Random _random = new();
+    private Bitmap? _retiredPicture;
+
     /// <summary>Biggest frame asked of the decoder: full HD keeps copying cheap; Windows scales it to the screen.</summary>
     private const int VideoMaxWidth = 1920, VideoMaxHeight = 1080;
 
@@ -88,6 +103,18 @@ public sealed class WallpaperRenderer : IDisposable
 
     /// <summary>Raised when what should be on screen changes (on/off, source, picture), on the caller's thread.</summary>
     public event Action? Changed;
+
+    /// <summary>
+    /// What the screens show right now. Follows the settings, and for a playlist its current item.
+    /// Worked out on the wallpaper thread; <see cref="ShownChanged"/> says when it moves.
+    /// </summary>
+    public WallpaperShown Shown { get; private set; } = new(WallpaperSource.Lights, null);
+
+    /// <summary>Raised on the wallpaper thread when <see cref="Shown"/> changes (a new source, or the playlist moved on).</summary>
+    public event Action? ShownChanged;
+
+    /// <summary>True while a web page is on screen; the display then hands the page's colors to the lights.</summary>
+    public bool ShowsWeb => _settings.WallpaperOn && Shown.Kind == WallpaperSource.Web && Shown.Item is not null;
 
     /// <summary>The latest frame drawn for the screens; null while there is none (off, or a picture).</summary>
     public WallpaperFrame? Latest { get; private set; }
@@ -145,21 +172,99 @@ public sealed class WallpaperRenderer : IDisposable
     public void Refresh()
     {
         _windowsStale = true; // read Windows' own picture afresh when MyRGB's goes away
-        LoadPictureIfNeeded();
         _wake.Set();
         Changed?.Invoke();
     }
 
+    /// <summary>Move the playlist on to its next item now.</summary>
+    public void NextItem()
+    {
+        _skip = true;
+        _wake.Set();
+    }
+
+    /// <summary>Work out what should be on screen now, moving the playlist on when its item's time is up.</summary>
+    private void Resolve(double now)
+    {
+        var shown = _settings.WallpaperSource switch
+        {
+            WallpaperSource.Picture => new WallpaperShown(WallpaperSource.Picture, _settings.WallpaperPicture),
+            WallpaperSource.Video => new WallpaperShown(WallpaperSource.Video, _settings.WallpaperVideo),
+            WallpaperSource.Web => new WallpaperShown(WallpaperSource.Web, _settings.WallpaperWeb),
+            WallpaperSource.Playlist => PlaylistItem(now),
+            var other => new WallpaperShown(other, null),
+        };
+        if (shown == Shown) return;
+        Shown = shown;
+        LoadPictureIfNeeded();
+        if (shown.Kind == WallpaperSource.Playlist)
+            Problem = _settings.WallpaperPlaylist.Count == 0
+                ? "The playlist is empty. Add some pictures, videos or web pages to it."
+                : "Nothing in the playlist can be shown right now. Its files may have been moved or deleted.";
+        else if (shown.Kind == WallpaperSource.Web && shown.Item is null)
+            Problem = "Type a web address or choose a page to show.";
+        else if (shown.Kind == WallpaperSource.Web)
+            Problem = null;
+        _log.LogDebug("Wallpaper now shows {Kind} {Item}", shown.Kind, shown.Item);
+        ShownChanged?.Invoke();
+        StatusChanged?.Invoke();
+    }
+
+    /// <summary>The playlist's current item, as what it is. Files that have gone missing are passed over.</summary>
+    private WallpaperShown PlaylistItem(double now)
+    {
+        var list = _settings.WallpaperPlaylist;
+        int count = list.Count;
+        bool due = _skip || WallpaperPlaylist.Due(TimeSpan.FromSeconds(now - _playlistSince), _settings.WallpaperPlaylistMinutes);
+        if (!ReferenceEquals(list, _playlistFor))
+        {
+            // A new or edited list: carry on with the same item if it's still there, so editing doesn't cut it short.
+            string? keep = _playlistFor is { } old && _playlistIndex >= 0 && _playlistIndex < old.Count ? old[_playlistIndex] : null;
+            _playlistFor = list;
+            _playlistIndex = keep is null ? -1 : list.IndexOf(keep);
+            if (_playlistIndex < 0) due = true;
+        }
+        if (due && count > 0)
+        {
+            _skip = false;
+            _playlistSince = now;
+            int start = _playlistIndex;
+            for (int tries = 0; tries < count; tries++)
+            {
+                _playlistIndex = WallpaperPlaylist.Next(_playlistIndex, count, _settings.WallpaperPlaylistShuffle, _random);
+                if (Usable(list[_playlistIndex])) break;
+                if (_playlistIndex == start) break;
+            }
+        }
+        _skip = false;
+        if (count == 0 || _playlistIndex < 0 || _playlistIndex >= count) return new WallpaperShown(WallpaperSource.Playlist, null);
+        string item = list[_playlistIndex];
+        return WallpaperPlaylist.KindOf(item) switch
+        {
+            WallpaperItemKind.Picture => new WallpaperShown(WallpaperSource.Picture, item),
+            WallpaperItemKind.Video => new WallpaperShown(WallpaperSource.Video, item),
+            WallpaperItemKind.Web => new WallpaperShown(WallpaperSource.Web, item),
+            _ => new WallpaperShown(WallpaperSource.Playlist, null),
+        };
+    }
+
+    private static bool Usable(string item) =>
+        WallpaperPlaylist.KindOf(item) != WallpaperItemKind.Unknown && (WallpaperPlaylist.IsWebAddress(item) || File.Exists(item));
+
     private void LoadPictureIfNeeded()
     {
-        string? path = _settings.WallpaperSource == WallpaperSource.Picture ? _settings.WallpaperPicture : null;
+        string? path = Shown.Kind == WallpaperSource.Picture ? Shown.Item : null;
         if (path == _pictureFor) return;
         _pictureFor = path;
+        // The screens may be drawing the old picture this very moment (on the UI thread): it is
+        // disposed one change later instead of now.
         var old = Picture;
+        _retiredPicture?.Dispose();
+        _retiredPicture = old;
         Picture = null;
         _pictureFrame = null;
         Problem = null;
-        if (path is null) { old?.Dispose(); return; }
+        if (path is null) return;
         try
         {
             Picture = new Bitmap(path);
@@ -170,7 +275,6 @@ public sealed class WallpaperRenderer : IDisposable
             _log.LogWarning("Couldn't open the wallpaper picture {Path}: {Reason}", path, ex.Message);
             Problem = $"Couldn't open {Path.GetFileName(path)}.";
         }
-        old?.Dispose();
     }
 
     private void Run()
@@ -185,20 +289,29 @@ public sealed class WallpaperRenderer : IDisposable
             double interval = 1.0 / 30;
             try
             {
-                if (_settings.WallpaperSource != WallpaperSource.Video || !_settings.WallpaperOn) { CloseVideo(); SetPaused(false); }
+                if (_settings.WallpaperOn) Resolve(started);
+                var kind = Shown.Kind;
+                if (kind != WallpaperSource.Video || !_settings.WallpaperOn) { CloseVideo(); SetPaused(false); }
                 if (!_settings.WallpaperOn)
                 {
                     Latest = null;
                     PublishWindowsPicture();
                     interval = 0.5;
                 }
-                else if (_settings.WallpaperSource == WallpaperSource.Picture)
+                else if (kind == WallpaperSource.Picture)
                 {
                     Latest = null;
                     WallpaperFeed.Publish(_pictureFrame);
                     interval = 0.5;
                 }
-                else if (_settings.WallpaperSource == WallpaperSource.Video)
+                else if (kind is WallpaperSource.Web or WallpaperSource.Playlist)
+                {
+                    // A web page draws itself (the display also hands its colors to the lights); an empty playlist shows black.
+                    Latest = null;
+                    if (kind == WallpaperSource.Playlist) WallpaperFeed.Publish(null);
+                    interval = 0.5;
+                }
+                else if (kind == WallpaperSource.Video)
                 {
                     Latest = null;
                     CheckPower();
@@ -255,7 +368,7 @@ public sealed class WallpaperRenderer : IDisposable
 
     private void PlayVideo(double dt)
     {
-        string? path = _settings.WallpaperVideo;
+        string? path = Shown.Item;
         bool gpu = _settings.VideoUseGpu;
         if (path != _videoFor || gpu != _videoGpu)
         {
@@ -452,6 +565,7 @@ public sealed class WallpaperRenderer : IDisposable
         }
         CloseVideo();
         Picture?.Dispose();
+        _retiredPicture?.Dispose();
         _wake.Dispose();
     }
 }

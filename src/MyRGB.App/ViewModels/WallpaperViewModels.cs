@@ -25,6 +25,27 @@ public sealed partial class WallpaperSceneViewModel(Preset preset, EffectDefinit
     [RelayCommand] private void Choose() => owner.ChooseScene(Id);
 }
 
+/// <summary>One picture, video or web page in the wallpaper playlist.</summary>
+public sealed partial class PlaylistItemViewModel(string item, WallpapersViewModel owner) : ObservableObject
+{
+    public string Item => item;
+    public string Name => WallpaperPlaylist.NameOf(item);
+
+    public string Kind => WallpaperPlaylist.KindOf(item) switch
+    {
+        WallpaperItemKind.Picture => "Picture",
+        WallpaperItemKind.Video => "Video",
+        WallpaperItemKind.Web => "Web page",
+        _ => "?",
+    };
+
+    /// <summary>True while this item is the one on screen.</summary>
+    [ObservableProperty] private bool _isShowing;
+
+    [RelayCommand] private void Remove() => owner.RemoveFromPlaylist(this);
+    [RelayCommand] private void MoveUp() => owner.MoveInPlaylist(this, -1);
+}
+
 /// <summary>
 /// The Wallpapers page: MyRGB's moving wallpaper behind the desktop icons, what it plays, and lights
 /// that take their colors from it.
@@ -42,10 +63,16 @@ public sealed partial class WallpapersViewModel : ObservableObject
         _video = host.Settings.WallpaperVideo;
         _videoUseGpu = host.Settings.VideoUseGpu;
         _videoPauseOnBattery = host.Settings.VideoPauseOnBattery;
+        _web = host.Settings.WallpaperWeb;
+        _webAddress = host.Settings.WallpaperWeb is { } w && WallpaperPlaylist.IsWebAddress(w) ? w : null;
+        _playlistShuffle = host.Settings.WallpaperPlaylistShuffle;
+        _playlistEvery = MinuteLabel(host.Settings.WallpaperPlaylistMinutes);
+        Playlist = new(host.Settings.WallpaperPlaylist.Select(i => new PlaylistItemViewModel(i, this)));
         host.Wallpaper.StatusChanged += () => Dispatcher.UIThread.Post(() =>
         {
             OnPropertyChanged(nameof(DecodingNote));
             OnPropertyChanged(nameof(Status));
+            MarkShowing();
         });
         RefreshScenes();
         host.Presets.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshScenes);
@@ -70,8 +97,12 @@ public sealed partial class WallpapersViewModel : ObservableObject
             OnPropertyChanged(nameof(FromPreset));
             OnPropertyChanged(nameof(FromPicture));
             OnPropertyChanged(nameof(FromVideo));
+            OnPropertyChanged(nameof(FromWeb));
+            OnPropertyChanged(nameof(FromPlaylist));
         }
+        if (_web != _host.Settings.WallpaperWeb) { _web = _host.Settings.WallpaperWeb; OnPropertyChanged(nameof(Web)); OnPropertyChanged(nameof(WebName)); }
         foreach (var s in Scenes) s.IsSelected = s.Id == _host.Settings.WallpaperPresetId;
+        MarkShowing();
         OnPropertyChanged(nameof(Status));
     }
 
@@ -89,6 +120,165 @@ public sealed partial class WallpapersViewModel : ObservableObject
     public bool FromPreset { get => Source == WallpaperSource.Preset; set { if (value) Source = WallpaperSource.Preset; } }
     public bool FromPicture { get => Source == WallpaperSource.Picture; set { if (value) Source = WallpaperSource.Picture; } }
     public bool FromVideo { get => Source == WallpaperSource.Video; set { if (value) Source = WallpaperSource.Video; } }
+    public bool FromWeb { get => Source == WallpaperSource.Web; set { if (value) Source = WallpaperSource.Web; } }
+    public bool FromPlaylist { get => Source == WallpaperSource.Playlist; set { if (value) Source = WallpaperSource.Playlist; } }
+
+    // ----- A web page -----
+
+    /// <summary>The page shown when the source is a web page: an address or an .html file.</summary>
+    [ObservableProperty] private string? _web;
+
+    /// <summary>What's typed in the address box.</summary>
+    [ObservableProperty] private string? _webAddress;
+
+    /// <summary>Why the typed address wasn't taken, until it's changed.</summary>
+    [ObservableProperty] private string? _webAddressProblem;
+
+    public string WebName => Web is { } w ? WallpaperPlaylist.NameOf(w) : "No page chosen";
+
+    partial void OnWebChanged(string? value)
+    {
+        _host.Settings.WallpaperWeb = value;
+        OnPropertyChanged(nameof(WebName));
+        Apply();
+    }
+
+    partial void OnWebAddressChanged(string? value) => WebAddressProblem = null;
+
+    [RelayCommand]
+    private void ShowAddress()
+    {
+        if (WallpaperPlaylist.CleanAddress(WebAddress) is not { } address)
+        {
+            WebAddressProblem = "That doesn't look like a web address. It should look like example.com/page.";
+            return;
+        }
+        WebAddress = address;
+        Web = address;
+        Source = WallpaperSource.Web;
+    }
+
+    [RelayCommand]
+    private async Task ChoosePage()
+    {
+        if (await PickFiles("Choose a web page", false, new FilePickerFileType("Web pages") { Patterns = Patterns(WallpaperPlaylist.PageTypes) }) is not [var path]) return;
+        Web = path;
+        Source = WallpaperSource.Web;
+    }
+
+    // ----- A playlist -----
+
+    public System.Collections.ObjectModel.ObservableCollection<PlaylistItemViewModel> Playlist { get; }
+
+    public bool PlaylistEmpty => Playlist.Count == 0;
+
+    /// <summary>What's typed in the playlist's address box.</summary>
+    [ObservableProperty] private string? _playlistAddress;
+
+    [ObservableProperty] private string? _playlistAddressProblem;
+
+    partial void OnPlaylistAddressChanged(string? value) => PlaylistAddressProblem = null;
+
+    [ObservableProperty] private bool _playlistShuffle;
+
+    partial void OnPlaylistShuffleChanged(bool value)
+    {
+        _host.Settings.WallpaperPlaylistShuffle = value;
+        _host.ScheduleSave();
+    }
+
+    public IReadOnlyList<string> PlaylistChoices { get; } = WallpaperPlaylist.MinuteChoices.Select(MinuteLabel).ToList();
+
+    [ObservableProperty] private string _playlistEvery;
+
+    partial void OnPlaylistEveryChanged(string value)
+    {
+        int i = PlaylistChoices.ToList().IndexOf(value);
+        if (i < 0) return;
+        _host.Settings.WallpaperPlaylistMinutes = WallpaperPlaylist.MinuteChoices[i];
+        _host.ScheduleSave();
+    }
+
+    private static string MinuteLabel(int minutes) => minutes switch
+    {
+        1 => "Every minute",
+        < 60 => $"Every {minutes} minutes",
+        60 => "Every hour",
+        _ => $"Every {minutes / 60} hours",
+    };
+
+    [RelayCommand]
+    private async Task AddToPlaylist()
+    {
+        var all = WallpaperPlaylist.PictureTypes.Concat(WallpaperPlaylist.VideoTypes).Concat(WallpaperPlaylist.PageTypes).ToArray();
+        var paths = await PickFiles("Add to the wallpaper playlist", true,
+            new FilePickerFileType("Pictures, videos and web pages") { Patterns = Patterns(all) },
+            new FilePickerFileType("Pictures") { Patterns = Patterns(WallpaperPlaylist.PictureTypes) },
+            new FilePickerFileType("Videos") { Patterns = Patterns(WallpaperPlaylist.VideoTypes) });
+        if (paths is null) return;
+        foreach (var path in paths)
+            if (WallpaperPlaylist.KindOf(path) != WallpaperItemKind.Unknown && Playlist.All(p => p.Item != path))
+                Playlist.Add(new PlaylistItemViewModel(path, this));
+        SavePlaylist();
+    }
+
+    [RelayCommand]
+    private void AddAddressToPlaylist()
+    {
+        if (WallpaperPlaylist.CleanAddress(PlaylistAddress) is not { } address)
+        {
+            PlaylistAddressProblem = "That doesn't look like a web address. It should look like example.com/page.";
+            return;
+        }
+        if (Playlist.All(p => p.Item != address)) Playlist.Add(new PlaylistItemViewModel(address, this));
+        PlaylistAddress = null;
+        SavePlaylist();
+    }
+
+    internal void RemoveFromPlaylist(PlaylistItemViewModel item)
+    {
+        Playlist.Remove(item);
+        SavePlaylist();
+    }
+
+    internal void MoveInPlaylist(PlaylistItemViewModel item, int by)
+    {
+        int from = Playlist.IndexOf(item), to = from + by;
+        if (from < 0 || to < 0 || to >= Playlist.Count) return;
+        Playlist.Move(from, to);
+        SavePlaylist();
+    }
+
+    [RelayCommand]
+    private void NextInPlaylist() => _host.Wallpaper.NextItem();
+
+    /// <summary>
+    /// A new list each time: the wallpaper thread may be reading the old one. It picks the new list
+    /// up on its next tick by itself, so the screens aren't rebuilt (and don't blink) for an edit.
+    /// </summary>
+    private void SavePlaylist()
+    {
+        _host.Settings.WallpaperPlaylist = Playlist.Select(p => p.Item).ToList();
+        _host.ScheduleSave();
+        OnPropertyChanged(nameof(PlaylistEmpty));
+    }
+
+    private void MarkShowing()
+    {
+        var shown = _host.Wallpaper.Shown.Item;
+        foreach (var p in Playlist) p.IsShowing = Source == WallpaperSource.Playlist && p.Item == shown;
+    }
+
+    private static List<string> Patterns(IEnumerable<string> types) => types.Select(t => "*" + t).ToList();
+
+    private static async Task<IReadOnlyList<string>?> PickFiles(string title, bool many, params FilePickerFileType[] types)
+    {
+        var window = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        if (window is null) return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = many, FileTypeFilter = types });
+        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        return paths.Count > 0 ? paths : null;
+    }
 
     public string PictureName => Picture is { } p ? Path.GetFileName(p) : "No picture chosen";
 
@@ -155,6 +345,8 @@ public sealed partial class WallpapersViewModel : ObservableObject
                 WallpaperSource.Lights => $"whatever your lights play ({_host.Engine.ActivePreset?.Name ?? "nothing yet"})",
                 WallpaperSource.Picture => PictureName,
                 WallpaperSource.Video => VideoName,
+                WallpaperSource.Web => WebName,
+                WallpaperSource.Playlist => _host.Wallpaper.Shown.Item is { } item ? $"{WallpaperPlaylist.NameOf(item)} from your playlist" : "your playlist",
                 _ => Scenes.FirstOrDefault(s => s.IsSelected)?.Name ?? "a preset",
             };
             if (screens > 0 && Source == WallpaperSource.Video && _host.Wallpaper.PausedForBattery)
@@ -178,6 +370,8 @@ public sealed partial class WallpapersViewModel : ObservableObject
         OnPropertyChanged(nameof(FromPreset));
         OnPropertyChanged(nameof(FromPicture));
         OnPropertyChanged(nameof(FromVideo));
+        OnPropertyChanged(nameof(FromWeb));
+        OnPropertyChanged(nameof(FromPlaylist));
         Apply();
     }
 

@@ -355,6 +355,21 @@ if (Environment.GetEnvironmentVariable("MYRGB_TEST_VIDEO") is { Length: > 0 } te
     Console.WriteLine($"missing video: {host.Wallpaper.Problem}");
     vm.Wallpapers.Video = null;
 }
+// Web page and playlist. Headless: no page is really drawn here, only the page's controls and what the renderer picks.
+vm.SelectedTab = MainViewModel.WallpapersTab;
+vm.Wallpapers.WebAddress = "not an address"; vm.Wallpapers.ShowAddressCommand.Execute(null); Dispatcher.UIThread.RunJobs();
+Console.WriteLine($"bad address: {vm.Wallpapers.WebAddressProblem}");
+vm.Wallpapers.WebAddress = "example.com/clock"; vm.Wallpapers.ShowAddressCommand.Execute(null);
+Thread.Sleep(700); Dispatcher.UIThread.RunJobs(); Shoot("05e-wallpapers-web");
+Console.WriteLine($"web: {host.Wallpaper.Shown} | {vm.Wallpapers.Status}");
+vm.Wallpapers.SetSourceCommand.Execute("Playlist"); Thread.Sleep(700); Dispatcher.UIThread.RunJobs();
+Console.WriteLine($"empty playlist: {host.Wallpaper.Problem} | {vm.Wallpapers.Status}");
+foreach (var address in new[] { "example.com/clock", "example.org/rain" }) { vm.Wallpapers.PlaylistAddress = address; vm.Wallpapers.AddAddressToPlaylistCommand.Execute(null); }
+Thread.Sleep(700); Dispatcher.UIThread.RunJobs(); Shoot("05f-wallpapers-playlist");
+Console.WriteLine($"playlist: {host.Wallpaper.Shown} | {vm.Wallpapers.Status}");
+vm.Wallpapers.NextInPlaylistCommand.Execute(null); Thread.Sleep(700); Dispatcher.UIThread.RunJobs();
+Console.WriteLine($"after next: {host.Wallpaper.Shown} | {vm.Wallpapers.Status}");
+foreach (var item in vm.Wallpapers.Playlist.ToList()) item.RemoveCommand.Execute(null);
 vm.Wallpapers.On = false; vm.Wallpapers.SetSourceCommand.Execute("Lights");
 vm.SelectedTab = MainViewModel.DevicesTab; Shoot("06-devices");
 vm.DevicesGrid = true; Shoot("06a-devices-grid"); vm.DevicesGrid = false;
