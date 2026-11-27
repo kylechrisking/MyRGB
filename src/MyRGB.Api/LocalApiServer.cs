@@ -261,8 +261,11 @@ public sealed class LocalApiServer : IAsyncDisposable
     public sealed record MonitorRequest(int? Value, int? Delta);
     public sealed record MonitorsState(bool Available, int Level, IReadOnlyList<string> Monitors);
     public sealed record PauseRequest(bool? Paused);
-    public sealed record WallpaperRequest(bool? On, string? Source, string? PresetId, string? Video = null);
-    public sealed record WallpaperState(bool On, string Source, string? PresetId, string? Picture, string? Video = null);
+    /// <param name="Web">An https address (or .html file) to show; pair it with source "web".</param>
+    /// <param name="Next">True moves the playlist on to its next item.</param>
+    public sealed record WallpaperRequest(bool? On, string? Source, string? PresetId, string? Video = null, string? Web = null, bool? Next = null);
+    /// <param name="Showing">What is on screen right now: for a playlist, its current item.</param>
+    public sealed record WallpaperState(bool On, string Source, string? PresetId, string? Picture, string? Video = null, string? Web = null, string? Showing = null);
 
     private sealed record NotFound(string? Message)
     {

@@ -713,6 +713,10 @@
                               ToolTip.Tip="A still picture from a file" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromVideo}" Content="A video" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Video"
                               ToolTip.Tip="A video file, looping, without sound" />
+                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromWeb}" Content="A web page" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Web"
+                              ToolTip.Tip="A page from the internet, or one saved on this PC, without sound" />
+                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromPlaylist}" Content="A playlist" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Playlist"
+                              ToolTip.Tip="Pictures, videos and web pages in turn, a new one every few minutes" />
                     </StackPanel>
 
                     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Wallpapers.FromLights}"
@@ -732,6 +736,52 @@
                       </StackPanel>
                       <TextBlock Classes="muted" TextWrapping="Wrap"
                                  Text="Plays on a loop, without sound, filling each screen. MP4 (H.264) always works; HEVC, VP9 and AV1 videos need Microsoft's free video extensions from the Store." />
+                    </StackPanel>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding Wallpapers.FromWeb}">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBox Text="{Binding Wallpapers.WebAddress}" PlaceholderText="Web address, like example.com/page" Width="320" VerticalAlignment="Center" />
+                        <Button Classes="accent" Content="Show it" Command="{Binding Wallpapers.ShowAddressCommand}" />
+                        <Button Classes="ghost" Content="Choose a page on this PC" Command="{Binding Wallpapers.ChoosePageCommand}" />
+                      </StackPanel>
+                      <TextBlock Classes="body" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Text="{Binding Wallpapers.WebAddressProblem}"
+                                 IsVisible="{Binding Wallpapers.WebAddressProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Classes="muted" Text="{Binding Wallpapers.WebName}" />
+                      <TextBlock Classes="muted" TextWrapping="Wrap"
+                                 Text="Fills each screen, without sound. The page can't open new windows, download files, or ask for your camera or location, and it stays on its own site. Clicks go to your desktop icons, not the page, so pages that follow the mouse won't for now. A busy page uses as much of your PC as it would in a browser tab." />
+                    </StackPanel>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding Wallpapers.FromPlaylist}">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button Classes="accent" Content="Add pictures or videos" Command="{Binding Wallpapers.AddToPlaylistCommand}" />
+                        <TextBox Text="{Binding Wallpapers.PlaylistAddress}" PlaceholderText="Or a web address" Width="240" VerticalAlignment="Center" />
+                        <Button Classes="ghost" Content="Add" Command="{Binding Wallpapers.AddAddressToPlaylistCommand}" />
+                      </StackPanel>
+                      <TextBlock Classes="body" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Text="{Binding Wallpapers.PlaylistAddressProblem}"
+                                 IsVisible="{Binding Wallpapers.PlaylistAddressProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                      <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Wallpapers.PlaylistEmpty}"
+                                 Text="Nothing in the playlist yet. Add a few pictures, videos or web pages and MyRGB shows them one after another." />
+                      <ItemsControl ItemsSource="{Binding Wallpapers.Playlist}" IsVisible="{Binding !Wallpapers.PlaylistEmpty}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:PlaylistItemViewModel">
+                            <Grid ColumnDefinitions="90,*,Auto,Auto,Auto" Margin="0,2">
+                              <TextBlock Classes="muted" Text="{Binding Kind}" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Item}" />
+                              <TextBlock Grid.Column="2" Classes="hand" Text="on screen now" IsVisible="{Binding IsShowing}" VerticalAlignment="Center" Margin="8,0,0,0" />
+                              <Button Grid.Column="3" Classes="ghost" Content="Up" Command="{Binding MoveUpCommand}" Margin="8,0,0,0" ToolTip.Tip="Move it earlier in the list" />
+                              <Button Grid.Column="4" Classes="ghost" Content="Remove" Command="{Binding RemoveCommand}" Margin="6,0,0,0" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <StackPanel Orientation="Horizontal" Spacing="12">
+                        <ComboBox ItemsSource="{Binding Wallpapers.PlaylistChoices}" SelectedItem="{Binding Wallpapers.PlaylistEvery}" MinWidth="170" VerticalAlignment="Center" />
+                        <ctl:Switch IsChecked="{Binding Wallpapers.PlaylistShuffle}" OnContent="Shuffle" OffContent="Shuffle" VerticalAlignment="Center" />
+                        <Button Classes="ghost" Content="Next" Command="{Binding Wallpapers.NextInPlaylistCommand}" IsEnabled="{Binding !Wallpapers.PlaylistEmpty}"
+                                ToolTip.Tip="Show the next one now" />
+                      </StackPanel>
+                      <TextBlock Classes="muted" TextWrapping="Wrap"
+                                 Text="Videos loop until their time is up. Files you move or delete are skipped." />
                     </StackPanel>
 
                     <ItemsControl ItemsSource="{Binding Wallpapers.Scenes}" IsVisible="{Binding Wallpapers.FromPreset}">

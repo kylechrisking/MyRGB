@@ -33,6 +33,7 @@ public sealed class WallpaperDisplay : IDisposable
         _log = log;
         _renderer.FrameReady += OnFrame;
         _renderer.Changed += () => Dispatcher.UIThread.Post(Update);
+        _renderer.ShownChanged += () => Dispatcher.UIThread.Post(ShowContent);
         _watch = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Watch());
         DesktopGuard.CleanUpAfterLastRun();
         Update();
@@ -77,19 +78,49 @@ public sealed class WallpaperDisplay : IDisposable
             _log.LogInformation("Wallpaper showing on {Count} screen(s), source {Source}", _windows.Count, _renderer.Source);
             DesktopGuard.Showing();
             _watch.Start();
+            ShowContent();
         }
         StatusChanged?.Invoke();
     }
 
-    internal IImage? Image => _renderer.Source switch
+    /// <summary>
+    /// Put what the renderer says is showing into the open windows: a web page where there's one,
+    /// and a fresh draw for everything else. Runs when the source changes or the playlist moves on.
+    /// </summary>
+    private void ShowContent()
+    {
+        var shown = _renderer.Shown;
+        string? page = _renderer.On && shown.Kind == WallpaperSource.Web ? shown.Item : null;
+        if (_webFailed) { _webFailed = false; Problem = null; StatusChanged?.Invoke(); } // a new page gets a fresh try
+        foreach (var w in _windows)
+        {
+            w.ShowPage(page);
+            w.Redraw();
+        }
+    }
+
+    private bool _webFailed;
+    private bool _capturing;
+
+    /// <summary>A web page couldn't be shown: say so on the Wallpapers page.</summary>
+    internal void WebFailed(string why)
+    {
+        if (_webFailed && Problem == why) return;
+        _webFailed = true;
+        Problem = why;
+        StatusChanged?.Invoke();
+    }
+
+    internal IImage? Image => _renderer.Shown.Kind switch
     {
         WallpaperSource.Picture => _renderer.Picture,
         WallpaperSource.Video => _videoBitmap,
+        WallpaperSource.Web or WallpaperSource.Playlist => null, // the page draws itself; an empty playlist is black
         _ => _bitmap,
     };
 
-    /// <summary>Pictures and videos fill each screen whole; effects span all the screens as one canvas.</summary>
-    internal bool FillsScreen => _renderer.Source is WallpaperSource.Picture or WallpaperSource.Video;
+    /// <summary>Pictures, videos and pages fill each screen whole; effects span all the screens as one canvas.</summary>
+    internal bool FillsScreen => _renderer.Shown.Kind is WallpaperSource.Picture or WallpaperSource.Video or WallpaperSource.Web;
 
     private WriteableBitmap? _videoBitmap;
     private int _videoShown = -1;
@@ -102,7 +133,7 @@ public sealed class WallpaperDisplay : IDisposable
         {
             Interlocked.Exchange(ref _posted, 0);
             if (_windows.Count == 0 || _windows.TrueForAll(w => w.Hidden)) return;
-            if (_renderer.Source == WallpaperSource.Video)
+            if (_renderer.Shown.Kind == WallpaperSource.Video)
             {
                 if (!CopyVideo()) return;
             }
@@ -167,9 +198,31 @@ public sealed class WallpaperDisplay : IDisposable
                 return;
             }
             w.Hidden = DesktopLayer.CoveredByFullScreen(w.Area.X, w.Area.Y, w.Area.Width, w.Area.Height);
+            w.Web?.SetVisible(!w.Hidden);
             allHidden &= w.Hidden;
         }
         _renderer.Hidden = allHidden;
+        CaptureWebForLights();
+    }
+
+    /// <summary>
+    /// While a web page shows and lights follow the wallpaper, take a small copy of the page about
+    /// once a second for them. Guess: once a second is cheap enough and quick enough; untested.
+    /// </summary>
+    private async void CaptureWebForLights()
+    {
+        if (_capturing || !_renderer.ShowsWeb || !WallpaperFeed.Wanted(TimeSpan.FromSeconds(5))) return;
+        if (_windows.FirstOrDefault(w => w.Web is not null && !w.Hidden)?.Web is not { } web) return;
+        _capturing = true;
+        try
+        {
+            if (await web.CaptureAsync(64) is { } frame && _renderer.ShowsWeb) WallpaperFeed.Publish(frame);
+        }
+        catch (Exception ex)
+        {
+            _log.LogDebug("Couldn't copy the web wallpaper for the lights: {Reason}", ex.Message);
+        }
+        finally { _capturing = false; }
     }
 
     private void Close()
@@ -220,6 +273,27 @@ public sealed class WallpaperDisplay : IDisposable
 
         public PixelRect Area { get; }
         public IntPtr? DesktopParent { get; private set; }
+
+        /// <summary>The web page drawn in this window, while one shows.</summary>
+        public WebWallpaper? Web { get; private set; }
+
+        /// <summary>Show this page (or none) in the window; the browser is made the first time and kept while pages change.</summary>
+        public void ShowPage(string? page)
+        {
+            if (page is null || _handle == IntPtr.Zero)
+            {
+                Web?.Dispose();
+                Web = null;
+                return;
+            }
+            if (Web is null)
+            {
+                Web = new WebWallpaper(_handle, Area.Width, Area.Height, _display._log);
+                Web.Failed += _display.WebFailed;
+                Web.SetVisible(!Hidden);
+            }
+            Web.Show(page);
+        }
         public bool Hidden { get; set; }
         public bool StillAttached => DesktopParent is { } p && DesktopLayer.StillAttached(_handle, p);
 
@@ -238,6 +312,8 @@ public sealed class WallpaperDisplay : IDisposable
 
         public void CloseNow()
         {
+            Web?.Dispose();
+            Web = null;
             if (_handle != IntPtr.Zero) DesktopLayer.Detach(_handle);
             Close();
         }

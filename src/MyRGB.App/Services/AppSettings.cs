@@ -137,6 +137,18 @@ public sealed class AppSettings
     /// <summary>Video wallpapers stop on their current frame while a laptop runs on battery, and carry on when it's plugged in.</summary>
     public bool VideoPauseOnBattery { get; set; } = true;
 
+    /// <summary>The web page when the source is a web page: an https address, or an .html file on this PC.</summary>
+    public string? WallpaperWeb { get; set; }
+
+    /// <summary>Pictures, videos and web pages the playlist moves through. Replaced whole, never changed in place (the wallpaper thread reads it).</summary>
+    public List<string> WallpaperPlaylist { get; set; } = [];
+
+    /// <summary>How long each playlist item stays up.</summary>
+    public int WallpaperPlaylistMinutes { get; set; } = 10;
+
+    /// <summary>The playlist picks its next item at random instead of in order.</summary>
+    public bool WallpaperPlaylistShuffle { get; set; }
+
     /// <summary>The look, by <see cref="ThemeManager"/> id. Notebook unless picked otherwise.</summary>
     public string Theme { get; set; } = ThemeManager.DefaultId;
 

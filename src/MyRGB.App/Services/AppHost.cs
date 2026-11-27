@@ -226,16 +226,23 @@ public sealed class AppHost : IAsyncDisposable
     public MyRGB.App.Services.Wallpaper.WallpaperRenderer Wallpaper { get; }
 
     private LocalApiServer.WallpaperState WallpaperState() =>
-        new(Settings.WallpaperOn, Settings.WallpaperSource.ToString().ToLowerInvariant(), Settings.WallpaperPresetId, Settings.WallpaperPicture, Settings.WallpaperVideo);
+        new(Settings.WallpaperOn, Settings.WallpaperSource.ToString().ToLowerInvariant(), Settings.WallpaperPresetId, Settings.WallpaperPicture, Settings.WallpaperVideo,
+            Settings.WallpaperWeb, Wallpaper.Shown.Item);
 
     /// <summary>The API's way to change the wallpaper; the Wallpapers page follows through <see cref="Services.Wallpaper.WallpaperRenderer.Changed"/>.</summary>
     private LocalApiServer.WallpaperState SetWallpaper(LocalApiServer.WallpaperRequest? body)
     {
         if (body?.PresetId is { } id && Presets.Find(id) is not null) Settings.WallpaperPresetId = id;
         if (body?.Video is { } video && File.Exists(video)) Settings.WallpaperVideo = video;
+        if (body?.Web is { } web)
+        {
+            if (MyRGB.Core.Wallpaper.WallpaperPlaylist.PageTypes.Contains(Path.GetExtension(web).ToLowerInvariant()) && File.Exists(web)) Settings.WallpaperWeb = web;
+            else if (MyRGB.Core.Wallpaper.WallpaperPlaylist.CleanAddress(web) is { } address) Settings.WallpaperWeb = address;
+        }
         if (body?.Source is { } s && Enum.TryParse<Services.Wallpaper.WallpaperSource>(s, ignoreCase: true, out var source)) Settings.WallpaperSource = source;
         Settings.WallpaperOn = body is null ? !Settings.WallpaperOn : body.On ?? Settings.WallpaperOn;
         Wallpaper.Refresh();
+        if (body?.Next == true) Wallpaper.NextItem();
         ScheduleSave();
         return WallpaperState();
     }
