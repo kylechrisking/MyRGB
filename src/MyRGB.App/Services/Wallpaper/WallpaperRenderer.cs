@@ -442,9 +442,15 @@ public sealed class WallpaperRenderer : IDisposable
     {
         _running = false;
         _wake.Set();
-        _thread.Join(TimeSpan.FromSeconds(2));
-        CloseVideo();
         WallpaperFeed.Publish(null);
+        // A video frame that won't decode can hold the thread past the wait. Then leave the video and the
+        // wake event to it: closing them under its feet would throw on that thread and take MyRGB down on exit.
+        if (!_thread.Join(TimeSpan.FromSeconds(2)))
+        {
+            _log.LogWarning("The wallpaper thread didn't stop in time");
+            return;
+        }
+        CloseVideo();
         Picture?.Dispose();
         _wake.Dispose();
     }
