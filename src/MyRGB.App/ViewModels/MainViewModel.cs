@@ -10,6 +10,7 @@ using MyRGB.App.Services;
 using MyRGB.Core;
 using MyRGB.Core.Devices;
 using MyRGB.Core.Effects;
+using MyRGB.Core.Localization;
 using MyRGB.Core.Presets;
 
 namespace MyRGB.App.ViewModels;
@@ -309,8 +310,8 @@ public sealed partial class MainViewModel : ObservableObject
     public string PauseTip => Paused ? "Resume the animation" : "Freeze the animation where it is";
     public string PlayingLabel => Paused ? "Lighting · paused" : "Lighting";
     [ObservableProperty] private IBrush? _activeSwatch;
-    [ObservableProperty] private string _providerStatus = "Looking for your devices…";
-    [ObservableProperty] private string _homeSummary = "Looking for your devices…";
+    [ObservableProperty] private string _providerStatus = Strings.Get("home.summary.looking");
+    [ObservableProperty] private string _homeSummary = Strings.Get("home.summary.looking");
     [ObservableProperty] private int _fps;
     [ObservableProperty] private bool _startMinimized;
     [ObservableProperty] private bool _checkForUpdates;
@@ -454,7 +455,19 @@ public sealed partial class MainViewModel : ObservableObject
     }
     [ObservableProperty] private bool _startWithWindows;
     [ObservableProperty] private string _openRgbPath;
-    [ObservableProperty] private bool _isScanning;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLooking), nameof(ShowNothingFound), nameof(ShowHelperMissing), nameof(ShowHelperNotAnswering))]
+    private bool _isScanning;
+
+    /// <summary>Where the search for devices stands; the empty Home and Devices pages explain it.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLooking), nameof(ShowNothingFound), nameof(ShowHelperMissing), nameof(ShowHelperNotAnswering))]
+    private DeviceSearchState _search = DeviceSearchState.Looking;
+
+    public bool ShowLooking => !HasDevices && (IsScanning || Search == DeviceSearchState.Looking);
+    public bool ShowNothingFound => !HasDevices && !IsScanning && Search == DeviceSearchState.NothingFound;
+    public bool ShowHelperMissing => !HasDevices && !IsScanning && Search == DeviceSearchState.HelperMissing;
+    public bool ShowHelperNotAnswering => !HasDevices && !IsScanning && Search == DeviceSearchState.HelperNotAnswering;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowWelcome))]
@@ -629,7 +642,7 @@ public sealed partial class MainViewModel : ObservableObject
     private async Task Rescan()
     {
         IsScanning = true;
-        ProviderStatus = "Looking for your devices…";
+        ProviderStatus = Strings.Get("home.summary.looking");
         try
         {
             await Task.Run(async () =>
@@ -845,11 +858,17 @@ public sealed partial class MainViewModel : ObservableObject
         Studio.SetDevices(devices.Select(d => (d.Id, names[d.Id])));
 
         int controlled = Devices.Count(d => d.Included && !d.NeedsSetup);
-        HomeSummary = Devices.Count == 0 ? "Looking for your devices…"
+        Search = DeviceSearch.Judge(_host.Devices.ScannedOnce, Devices.Count, _host.Devices.Providers);
+        HomeSummary = Devices.Count == 0
+            ? Strings.Get(Search == DeviceSearchState.Looking ? "home.summary.looking" : "home.summary.nothingYet")
             : controlled == Devices.Count ? $"MyRGB is lighting all {Devices.Count} of your devices."
             : $"MyRGB is lighting {controlled} of your {Devices.Count} devices.";
-        ProviderStatus = string.Join("   ", _host.Devices.Providers.Select(p => $"{p.DisplayName}: {p.StatusMessage ?? p.Status.ToString()}"));
+        ProviderStatus = DeviceSearch.Summary(_host.Devices.Providers);
         OnPropertyChanged(nameof(HasDevices));
+        OnPropertyChanged(nameof(ShowLooking));
+        OnPropertyChanged(nameof(ShowNothingFound));
+        OnPropertyChanged(nameof(ShowHelperMissing));
+        OnPropertyChanged(nameof(ShowHelperNotAnswering));
 
         ApplyBatteries();
         if (Vendors.CheckedOnce) _ = Vendors.Check(); // readiness depends on which devices are controlled
@@ -906,6 +925,12 @@ public sealed partial class MainViewModel : ObservableObject
             Alerts.Add(new AlertViewModel(false,
                 "The task that starts OpenRGB for your RAM lighting still goes through a VBScript file, and Windows is removing VBScript. One Windows prompt switches it to start OpenRGB directly, in the background.",
                 "Update it", FixOpenRgbTaskCommand));
+
+        // With nothing found, the Home page explains this in full; with a few devices, a line is enough.
+        if (HasDevices && Search == DeviceSearchState.HelperMissing)
+            Alerts.Add(new AlertViewModel(true, Strings.Get("alert.openrgbMissing"), Strings.Get("search.openSettings"), NavigateCommand.WithParameter("settings")));
+        else if (HasDevices && Search == DeviceSearchState.HelperNotAnswering)
+            Alerts.Add(new AlertViewModel(false, Strings.Get("alert.openrgbNotAnswering"), Strings.Get("search.scanAgain"), RescanCommand));
 
         if (_host.DynamicLightingOn() == true)
             Alerts.Add(new AlertViewModel(true,
