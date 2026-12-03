@@ -28,7 +28,8 @@ internal sealed class IdleDimmer
     public IdleDimmer(AppHost host)
     {
         _host = host;
-        _timer = new System.Threading.Timer(_ => Check(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(20));
+        // Every second: asking Windows for the last input is cheap, and the lights should come back as soon as you move.
+        _timer = new System.Threading.Timer(_ => Check(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
     /// <summary>The brightness to remember while dimmed, so saving settings keeps the user's choice.</summary>
