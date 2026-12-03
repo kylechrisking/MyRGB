@@ -177,7 +177,8 @@ public sealed class LightingEngine : IDisposable
                 var excluded = _excluded;
                 var devices = _devices.Devices.Where(d => !excluded.Contains(d.Id) && d.Leds.Count > 0).ToList();
                 var old = _plan;
-                _plan = RenderPlan.Build(devices, _preset, _effects, _layout, keepEffects ? old : null);
+                // The old plan's outputs carry over either way: one may still be writing to its device.
+                _plan = RenderPlan.Build(devices, _preset, _effects, _layout, old, keepEffects);
                 // A new preset fades in over the old one; a device or layout change just carries on.
                 if (!keepEffects && _running && old.Devices.Length > 0) _crossfade = new Crossfade(old);
                 else if (!keepEffects) _crossfade = null;
@@ -309,8 +310,12 @@ public sealed class LightingEngine : IDisposable
         public DeviceOutput[] Outputs { get; }
         public Group[] Groups { get; }
 
+        /// <param name="previous">The plan this one replaces. Its per-device outputs are kept, so a device still busy
+        /// with the last frame isn't sent a second one alongside it (a preset switch used to do that).</param>
+        /// <param name="keepEffects">Carry on with <paramref name="previous"/>'s running effects; false starts them afresh.</param>
         public static RenderPlan Build(
-            IReadOnlyList<IRgbDevice> devices, Preset? preset, EffectRegistry effects, CanvasLayout layout, RenderPlan? previous)
+            IReadOnlyList<IRgbDevice> devices, Preset? preset, EffectRegistry effects, CanvasLayout layout, RenderPlan? previous,
+            bool keepEffects = true)
         {
             if (preset is null || devices.Count == 0) return Empty;
 
@@ -325,7 +330,7 @@ public sealed class LightingEngine : IDisposable
                 var d = devices[i];
                 colors[i] = new Rgb[d.Leds.Count];
                 int prev = previous is null ? -1 : Array.IndexOf(previous.Devices, d);
-                outputs[i] = prev >= 0 ? previous!.Outputs[prev] : new DeviceOutput(d.Leds.Count);
+                outputs[i] = prev >= 0 && previous!.Outputs[prev].LedCount == d.Leds.Count ? previous.Outputs[prev] : new DeviceOutput(d.Leds.Count);
 
                 string key = "";
                 string effectId = preset.EffectId;
@@ -362,7 +367,7 @@ public sealed class LightingEngine : IDisposable
             {
                 var def = effects.Find(m.EffectId);
                 if (def is null) continue;
-                var reuse = previous?.Groups.FirstOrDefault(g => g.Key == key && g.EffectId == m.EffectId);
+                var reuse = keepEffects ? previous?.Groups.FirstOrDefault(g => g.Key == key && g.EffectId == m.EffectId) : null;
                 var effect = reuse?.Effect ?? def.Create(new EffectSettings(m.Settings));
                 groups.Add(new Group(key, m.EffectId, effect, m.Devices));
             }
@@ -455,6 +460,8 @@ public sealed class LightingEngine : IDisposable
     internal sealed class DeviceOutput(int ledCount)
     {
         private readonly Rgb[] _sent = new Rgb[ledCount];
+
+        public int LedCount => _sent.Length;
         private double _sentAt = double.NegativeInfinity;
         private Task? _inflight;
         private bool _loggedFailure;
