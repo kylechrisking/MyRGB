@@ -100,7 +100,7 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             lock (_online) devices = wanted.Where(_online.ContainsKey).Select(a => (IRgbDevice)_online[a]).ToList();
             int offline = wanted.Count - devices.Count;
             SetStatus(devices.Count > 0 || offline == 0 ? ProviderStatus.Connected : ProviderStatus.Error,
-                (devices.Count == 1 ? "1 network light" : $"{devices.Count} network lights") + (offline == 0 ? "" : $", {offline} not answering"));
+                (devices.Count == 1 ? "found 1 light" : $"found {devices.Count} lights") + (offline == 0 ? "" : $", {offline} not answering"));
             if (offline > 0) ScheduleRetry();
             return devices;
         }
