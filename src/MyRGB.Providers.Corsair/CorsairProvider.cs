@@ -82,7 +82,7 @@ public sealed class CorsairProvider : IDeviceProvider
                 var iface = await Task.Run(_find, ct);
                 if (iface is null)
                 {
-                    Set(ProviderStatus.Connected, "no devices");
+                    Set(ProviderStatus.Connected, "found nothing");
                     return [];
                 }
                 try
@@ -98,12 +98,12 @@ public sealed class CorsairProvider : IDeviceProvider
                     _failures++;
                     _retryAfter = _now() + RetryDelay(_failures);
                     MyRGB.Core.Disconnects.Warn(_log, ex, "Could not take control of the Corsair keyboard");
-                    Set(ProviderStatus.Error, $"Keyboard found but not responding: {ex.Message}");
+                    Set(ProviderStatus.Error, "found the keyboard, but it isn't answering yet");
                     return [];
                 }
             }
 
-            Set(ProviderStatus.Connected, "1 device");
+            Set(ProviderStatus.Connected, "found 1 device");
             return [_keyboard];
         }
         finally
