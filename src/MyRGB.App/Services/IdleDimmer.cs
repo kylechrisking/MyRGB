@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MyRGB.Core;
 
 namespace MyRGB.App.Services;
 
@@ -21,8 +22,8 @@ internal sealed class IdleDimmer
 
     private readonly AppHost _host;
     private readonly System.Threading.Timer _timer;
-    private bool _dimmed;
-    private double _preDim = 1;
+    private volatile bool _dimmed;
+    private double _preDim = 1, _dimmedTo;
 
     public IdleDimmer(AppHost host)
     {
@@ -31,7 +32,7 @@ internal sealed class IdleDimmer
     }
 
     /// <summary>The brightness to remember while dimmed, so saving settings keeps the user's choice.</summary>
-    public double? HeldBrightness { get; private set; }
+    public double? HeldBrightness => IdleDim.Held(_dimmed, _host.Engine.Brightness, _dimmedTo, _preDim);
 
     /// <summary>Time since the last keyboard or mouse input.</summary>
     public static TimeSpan Idle()
@@ -60,9 +61,9 @@ internal sealed class IdleDimmer
             if (!_dimmed && idle >= after && _host.Lights.State.Enabled)
             {
                 _preDim = _host.Engine.Brightness;
-                HeldBrightness = _preDim;
-                _host.Lights.SetBrightness(Math.Clamp(s.IdleDimPercent, 0, 100) / 100);
+                _dimmedTo = Math.Clamp(s.IdleDimPercent, 0, 100) / 100;
                 _dimmed = true;
+                _host.Lights.SetBrightness(_dimmedTo);
             }
             else if (_dimmed && idle < after)
             {
@@ -75,8 +76,9 @@ internal sealed class IdleDimmer
     private void Undim()
     {
         if (!_dimmed) return;
+        // A brightness set while dimmed is the user's newer choice: keep it.
+        double restore = IdleDim.Restore(_host.Engine.Brightness, _dimmedTo, _preDim);
+        if (restore != _host.Engine.Brightness) _host.Lights.SetBrightness(restore);
         _dimmed = false;
-        HeldBrightness = null;
-        _host.Lights.SetBrightness(_preDim);
     }
 }
