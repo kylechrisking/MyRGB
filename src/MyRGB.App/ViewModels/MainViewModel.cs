@@ -113,8 +113,8 @@ public sealed partial class MainViewModel : ObservableObject
         _offWhenLocked = host.Settings.OffWhenLocked;
         _nightOn = host.Settings.NightOn;
         var night = LightsOffWatcher.NightFor(host.Settings);
-        _nightFrom = night.From.ToString("HH:mm");
-        _nightTo = night.To.ToString("HH:mm");
+        _nightFrom = NightHours.Format(night.From);
+        _nightTo = NightHours.Format(night.To);
         foreach (var p in host.Settings.AppProfiles) AppProfileRows.Add(new AppProfileRow(host, p, this));
         _scheduleOn = host.Settings.ScheduleOn;
         foreach (var e in host.Settings.Schedule) ScheduleRows.Add(new ScheduleRow(e, this));
@@ -406,31 +406,30 @@ public sealed partial class MainViewModel : ObservableObject
     {
         string presetId = _host.Lights.State.ActivePresetId ?? _host.Lights.GetPresets().FirstOrDefault()?.Id ?? "rainbow-wave";
         var entry = new PresetMonitorLevel(presetId, 50);
-        _host.Settings.MonitorPresetLevels.Add(entry);
+        _host.Settings.MonitorPresetLevels = [.. _host.Settings.MonitorPresetLevels, entry];
         MonitorPresetRows.Add(new MonitorPresetRow(entry, this));
         SaveMonitors(_ => { });
     }
 
     internal void RemoveMonitorPresetLevel(MonitorPresetRow row)
     {
-        _host.Settings.MonitorPresetLevels.Remove(row.Entry);
+        _host.Settings.MonitorPresetLevels = Without(_host.Settings.MonitorPresetLevels, row.Entry);
         MonitorPresetRows.Remove(row);
         SaveMonitors(_ => { });
     }
 
     internal void UpdateMonitorPresetLevel(MonitorPresetRow row, PresetMonitorLevel updated)
     {
-        int idx = _host.Settings.MonitorPresetLevels.IndexOf(row.Entry);
-        if (idx >= 0) _host.Settings.MonitorPresetLevels[idx] = updated;
+        _host.Settings.MonitorPresetLevels = Replaced(_host.Settings.MonitorPresetLevels, row.Entry, updated);
         row.Entry = updated;
         SaveMonitors(_ => { });
     }
 
     internal void UpdateMonitorRange(MonitorRange range)
     {
-        var list = _host.Settings.MonitorRanges;
-        list.RemoveAll(r => string.Equals(r.Name, range.Name, StringComparison.OrdinalIgnoreCase));
+        var list = _host.Settings.MonitorRanges.Where(r => !string.Equals(r.Name, range.Name, StringComparison.OrdinalIgnoreCase)).ToList();
         if (range.Darkest != 0 || range.Brightest != 100) list.Add(range);
+        _host.Settings.MonitorRanges = list;
         _host.ScheduleSave();
         _host.Monitors.RangesChanged();
     }
@@ -704,7 +703,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var profile = new AppProfile(NewAppProfileProcess.Trim(), _host.Lights.GetPresets().FirstOrDefault()?.Id ?? "rainbow-wave");
         if (AppProfileRows.Any(r => r.ProcessName.Equals(profile.ProcessName, StringComparison.OrdinalIgnoreCase))) return;
-        _host.Settings.AppProfiles.Add(profile);
+        _host.Settings.AppProfiles = [.. _host.Settings.AppProfiles, profile];
         AppProfileRows.Add(new AppProfileRow(_host, profile, this));
         NewAppProfileProcess = "";
         _host.ScheduleSave();
@@ -712,7 +711,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     internal void RemoveAppProfile(AppProfileRow row)
     {
-        _host.Settings.AppProfiles.Remove(row.Profile);
+        _host.Settings.AppProfiles = Without(_host.Settings.AppProfiles, row.Profile);
         AppProfileRows.Remove(row);
         _host.ScheduleSave();
     }
@@ -720,8 +719,7 @@ public sealed partial class MainViewModel : ObservableObject
     internal void UpdateProfileProcess(AppProfileRow row, string process)
     {
         var updated = row.Profile with { ProcessName = process.Trim() };
-        var idx = _host.Settings.AppProfiles.IndexOf(row.Profile);
-        if (idx >= 0) _host.Settings.AppProfiles[idx] = updated;
+        _host.Settings.AppProfiles = Replaced(_host.Settings.AppProfiles, row.Profile, updated);
         row.Profile = updated;
         _host.ScheduleSave();
     }
@@ -729,8 +727,7 @@ public sealed partial class MainViewModel : ObservableObject
     internal void UpdateProfilePreset(AppProfileRow row, string presetId)
     {
         var updated = row.Profile with { PresetId = presetId };
-        var idx = _host.Settings.AppProfiles.IndexOf(row.Profile);
-        if (idx >= 0) _host.Settings.AppProfiles[idx] = updated;
+        _host.Settings.AppProfiles = Replaced(_host.Settings.AppProfiles, row.Profile, updated);
         row.Profile = updated;
         _host.ScheduleSave();
     }
@@ -749,25 +746,42 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // Start a new row an hour after the last one, so adding a few in a row gives distinct times.
         var last = ScheduleRows.Select(r => r.Entry.Time).DefaultIfEmpty(new TimeOnly(17, 0)).Max();
-        var entry = new ScheduledPreset(last.AddHours(1).ToString("HH:00"), _host.Lights.State.ActivePresetId ?? _host.Lights.GetPresets().FirstOrDefault()?.Id ?? "rainbow-wave");
-        _host.Settings.Schedule.Add(entry);
+        var entry = new ScheduledPreset(NightHours.Format(new TimeOnly(last.AddHours(1).Hour, 0)), _host.Lights.State.ActivePresetId ?? _host.Lights.GetPresets().FirstOrDefault()?.Id ?? "rainbow-wave");
+        _host.Settings.Schedule = [.. _host.Settings.Schedule, entry];
         ScheduleRows.Add(new ScheduleRow(entry, this));
         ScheduleChanged();
     }
 
     internal void RemoveScheduleEntry(ScheduleRow row)
     {
-        _host.Settings.Schedule.Remove(row.Entry);
+        _host.Settings.Schedule = Without(_host.Settings.Schedule, row.Entry);
         ScheduleRows.Remove(row);
         ScheduleChanged();
     }
 
     internal void UpdateScheduleEntry(ScheduleRow row, ScheduledPreset updated)
     {
-        int idx = _host.Settings.Schedule.IndexOf(row.Entry);
-        if (idx >= 0) _host.Settings.Schedule[idx] = updated;
+        _host.Settings.Schedule = Replaced(_host.Settings.Schedule, row.Entry, updated);
         row.Entry = updated;
         ScheduleChanged();
+    }
+
+    // App profiles, the schedule and the monitor rules are read every few seconds on timer threads. Changing one
+    // of those lists in place while a timer walks it throws there ("collection was modified") and skips that
+    // check, so a change puts a new list in place instead, as the device lists already do.
+    private static List<T> Without<T>(List<T> list, T item)
+    {
+        var copy = new List<T>(list);
+        copy.Remove(item);
+        return copy;
+    }
+
+    private static List<T> Replaced<T>(List<T> list, T old, T updated)
+    {
+        var copy = new List<T>(list);
+        int i = copy.IndexOf(old);
+        if (i >= 0) copy[i] = updated;
+        return copy;
     }
 
     private void ScheduleChanged()
@@ -965,7 +979,7 @@ public sealed partial class ScheduleRow : ObservableObject
     {
         _owner = owner;
         Entry = entry;
-        _at = entry.Time.ToString("HH:mm");
+        _at = NightHours.Format(entry.Time);
         _presetId = entry.PresetId;
     }
 
