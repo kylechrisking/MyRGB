@@ -16,6 +16,9 @@ public sealed class DeviceManager : IAsyncDisposable
     public IReadOnlyList<IDeviceProvider> Providers => _providers;
     public IReadOnlyList<IRgbDevice> Devices => _devices;
 
+    /// <summary>True once every provider has been asked at least once, so an empty list means "found nothing", not "still looking".</summary>
+    public bool ScannedOnce { get; private set; }
+
     /// <summary>Raised after <see cref="Devices"/> is replaced. May fire on any thread.</summary>
     public event EventHandler? DevicesChanged;
 
@@ -62,6 +65,7 @@ public sealed class DeviceManager : IAsyncDisposable
             }
 
             _devices = Merge(found);
+            ScannedOnce = true;
             _log.LogInformation("{Count} devices available", _devices.Count);
         }
         finally

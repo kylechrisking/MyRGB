@@ -12,6 +12,46 @@
         Icon="/Assets/icon.ico"
         Width="1240" Height="800" MinWidth="960" MinHeight="620">
 
+  <Window.Resources>
+    <!-- No devices yet: still looking, found nothing, or OpenRGB missing or silent. Shown on Home and Devices. -->
+    <DataTemplate x:Key="DeviceSearchPanel" x:DataType="vm:MainViewModel">
+      <Border Classes="panel">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr home.lookingForYourDevices}" IsVisible="{Binding ShowLooking}" />
+
+          <StackPanel Spacing="8" IsVisible="{Binding ShowNothingFound}">
+            <TextBlock Classes="section" Text="{l:Tr search.nothing.title}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.nothing.body}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.nothing.vendorApp}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.nothing.asleep}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.nothing.ram}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.nothing.unsupported}" />
+          </StackPanel>
+
+          <StackPanel Spacing="8" IsVisible="{Binding ShowHelperMissing}">
+            <TextBlock Classes="section" Text="{l:Tr search.missing.title}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.missing.body}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.missing.fix}" />
+          </StackPanel>
+
+          <StackPanel Spacing="8" IsVisible="{Binding ShowHelperNotAnswering}">
+            <TextBlock Classes="section" Text="{l:Tr search.silent.title}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.silent.body}" />
+            <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr search.silent.fix}" />
+          </StackPanel>
+
+          <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0" IsVisible="{Binding !ShowLooking}">
+            <Button Classes="accent" Content="{l:Tr search.scanAgain}" Command="{Binding RescanCommand}" />
+            <Button Classes="ghost" Content="{l:Tr search.openSettings}" Command="{Binding NavigateCommand}" CommandParameter="settings"
+                    IsVisible="{Binding ShowHelperMissing}" />
+            <Button Classes="link" Content="{l:Tr search.vendorApps}" Command="{Binding NavigateCommand}" CommandParameter="vendors"
+                    IsVisible="{Binding Vendors.HasApps}" VerticalAlignment="Center" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </Window.Resources>
+
   <Grid>
     <DockPanel>
       <!-- Top bar: brand, now-playing chip, global controls -->
@@ -209,9 +249,7 @@
                   <TextBlock Classes="section" Text="{l:Tr home.devices}" VerticalAlignment="Center" />
                   <Button Grid.Column="1" Classes="link" Content="{l:Tr home.manageDevices}" Command="{Binding NavigateCommand}" CommandParameter="devices" />
                 </Grid>
-                <Border Classes="panel" IsVisible="{Binding !HasDevices}">
-                  <TextBlock Classes="body" Text="{l:Tr home.lookingForYourDevices}" />
-                </Border>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DeviceSearchPanel}" IsVisible="{Binding !HasDevices}" />
                 <ItemsControl ItemsSource="{Binding Devices}">
                   <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -770,6 +808,8 @@
             </Grid>
             <ScrollViewer>
               <StackPanel Spacing="10" Margin="0,0,8,8">
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DeviceSearchPanel}" IsVisible="{Binding !HasDevices}" />
+
                 <!-- Grid: a lit drawing of each device. Setting up zones and screens happens in the list. -->
                 <ItemsControl ItemsSource="{Binding Devices}" IsVisible="{Binding DevicesGrid}">
                   <ItemsControl.ItemsPanel>
@@ -944,7 +984,7 @@
                   </StackPanel>
                 </Border>
 
-                <Border Classes="panel">
+                <Border Classes="panel" IsVisible="{Binding HasDevices}">
                   <StackPanel Spacing="8">
                     <TextBlock Classes="section" Text="Something missing?" />
                     <TextBlock Classes="body" Text="• A brand app may be holding it. Corsair devices often vanish while iCUE runs. Quit the app (check the system tray too) and click Scan again. Settings lists the ones installed." />
