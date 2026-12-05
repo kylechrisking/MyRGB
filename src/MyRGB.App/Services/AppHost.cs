@@ -456,6 +456,9 @@ public sealed class AppHost : IAsyncDisposable
             ApplyGlobalHotkeySetting();
         }
 
+        // Typing effects: does nothing until one of them is playing.
+        _keys = new KeyListener(Logs.CreateLogger<KeyListener>());
+
         _ = Task.Run(async () =>
         {
             try { await Devices.RefreshAsync(); }
@@ -469,6 +472,7 @@ public sealed class AppHost : IAsyncDisposable
     /// <summary>Apply changed lock or night-hours settings now rather than on the next tick.</summary>
     public void CheckLightsOff() => _offWatcher?.Check();
     private GlobalHotkeys? _hotkeys;
+    private KeyListener? _keys;
     private System.Threading.Timer? _foregroundTimer;
     private System.Threading.Timer? _syncTimer;
     private static readonly TimeSpan SyncEvery = TimeSpan.FromHours(6);
@@ -766,6 +770,7 @@ public sealed class AppHost : IAsyncDisposable
         _offWatcher?.Dispose();
         Monitors.Dispose();
         _hotkeys?.Dispose();
+        _keys?.Dispose();
         SaveNow();
         Engine.Dispose();
         Sensors.Dispose(); // hands any fans MyRGB was driving back to the hardware

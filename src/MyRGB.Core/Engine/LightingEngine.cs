@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MyRGB.Core.Devices;
 using MyRGB.Core.Effects;
+using MyRGB.Core.Input;
 using MyRGB.Core.Layout;
 using MyRGB.Core.Presets;
 
@@ -353,7 +354,11 @@ public sealed class LightingEngine : IDisposable
                     {
                         var (x, y) = p.Map(l, turned);
                         // Within the device, the line runs the way the box does, like on the canvas.
-                        return new LedPoint((float)x, (float)y) { LocalX = turned ? l.Y : l.X, LocalY = turned ? l.X : l.Y };
+                        return new LedPoint((float)x, (float)y)
+                        {
+                            LocalX = turned ? l.Y : l.X, LocalY = turned ? l.X : l.Y,
+                            Key = d.Type is DeviceType.Keyboard or DeviceType.Keypad ? KeyNames.FromLedName(l.Name) : null,
+                        };
                     })
                     .ToArray();
 

@@ -87,7 +87,8 @@ public sealed class PresetLibrary
         const double fps = 15;
         for (int f = 0; f < 6 * fps; f++)
         {
-            effect.Render(new FrameContext(f / fps, 1 / fps), points, frame);
+            using (Input.KeyboardFeed.Pretend(f / fps)) // made-up typing, so typing presets show color too
+                effect.Render(new FrameContext(f / fps, 1 / fps), points, frame);
             if (f < fps) continue; // let stateful effects (ripples, stars) get going first
             double score = Score(frame);
             if (score > bestScore)

@@ -76,3 +76,39 @@ public sealed class EffectSettings
 
     public bool GetBool(string key) => GetString(key).Equals("true", StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>
+/// A color for each of any number of keyboard keys, painted by the user in the Studio. Stored as
+/// <see cref="KeyColors"/> text, so presets round-trip and share like every other setting.
+/// </summary>
+public sealed record KeyColorsParameter(string Key, string Label, string Default = "") : ParameterSpec(Key, Label)
+{
+    public override string DefaultValue => Default;
+}
+
+/// <summary>
+/// Reads and writes painted key colors: entries like "#FF3C00 left shift" joined with "|". The color
+/// comes first, so key names (which include "=", ";" and spaces) never need escaping.
+/// </summary>
+public static class KeyColors
+{
+    /// <summary>More keys than any keyboard has; a preset from a stranger can't make this huge.</summary>
+    public const int MaxKeys = 300;
+
+    public static Dictionary<string, Rgb> Parse(string? text)
+    {
+        var map = new Dictionary<string, Rgb>(StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(text)) return map;
+        foreach (var entry in text.Split('|', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (map.Count >= MaxKeys) break;
+            if (entry.Length < 9 || entry[7] != ' ' || !Rgb.TryParse(entry[..7], out var color)) continue;
+            var key = entry[8..];
+            if (key.Length is > 0 and <= 24) map[key] = color;
+        }
+        return map;
+    }
+
+    public static string Format(IEnumerable<KeyValuePair<string, Rgb>> colors) =>
+        string.Join('|', colors.Take(MaxKeys).Select(kv => $"{kv.Value.ToHex()} {kv.Key}"));
+}

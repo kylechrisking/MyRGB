@@ -11,6 +11,7 @@ using Avalonia.Threading;
 using MyRGB.Core;
 using MyRGB.Core.Audio;
 using MyRGB.Core.Effects;
+using MyRGB.Core.Input;
 
 namespace MyRGB.App.Controls;
 
@@ -140,6 +141,17 @@ public sealed class EffectPreview : Control
         return new AudioFrame((float)(0.5 + 0.3 * kick), bands, (long)(t * 2), bands);
     }
 
+    /// <summary>
+    /// One frame of the effect's own copy. Typing is always made up, so a thumbnail never asks the app
+    /// to listen to the keyboard; music is real when something is playing.
+    /// </summary>
+    private void RenderAt(double t, double dt, bool realAudio = false)
+    {
+        using var keys = KeyboardFeed.Pretend(t);
+        using var audio = realAudio ? null : AudioFeed.Pretend(DemoSong(t));
+        _effect!.Render(new FrameContext(t, dt), _points, _colors);
+    }
+
     public override void Render(DrawingContext ctx)
     {
         var bounds = new Rect(Bounds.Size);
@@ -154,13 +166,11 @@ public sealed class EffectPreview : Control
                 // A fresh copy of the effect: play it up to where it starts showing, so effects that build
                 // up over time (ripples, stars) don't open on an empty frame.
                 for (double t = 0; t < _offset; t += 1 / 15.0)
-                    using (AudioFeed.Pretend(DemoSong(t)))
-                        _effect!.Render(new FrameContext(t, 1 / 15.0), _points, _colors);
+                    RenderAt(t, 1 / 15.0);
             }
             double now = _clock.Elapsed.TotalSeconds;
             // Real music when something's playing; otherwise a made-up beat, so music effects still move.
-            using (AudioFeed.Peek().Level > 0.02f ? null : AudioFeed.Pretend(DemoSong(_offset + now)))
-                _effect!.Render(new FrameContext(_offset + now, Math.Clamp(now - _last, 0, 0.25)), _points, _colors);
+            RenderAt(_offset + now, Math.Clamp(now - _last, 0, 0.25), realAudio: AudioFeed.Peek().Level > 0.02f);
             _last = now;
         }
         else if (_stale && _offset == StillTime)
@@ -172,8 +182,7 @@ public sealed class EffectPreview : Control
             double bestTime = StillTime;
             for (double t = 0; t <= StillSearch; t += 1 / 15.0)
             {
-                using (AudioFeed.Pretend(DemoSong(t)))
-                    _effect!.Render(new FrameContext(t, 1 / 15.0), _points, _colors);
+                RenderAt(t, 1 / 15.0);
                 if (t < StillTime) continue;
                 long light = 0;
                 foreach (var c in _colors) light += c.R + c.G + c.B;
@@ -186,8 +195,7 @@ public sealed class EffectPreview : Control
         {
             // Run up to where the animation stopped, in small steps, so effects that build up look right.
             for (double t = 0; t <= _offset; t += 1 / 15.0)
-                using (AudioFeed.Pretend(DemoSong(t)))
-                    _effect!.Render(new FrameContext(t, 1 / 15.0), _points, _colors);
+                RenderAt(t, 1 / 15.0);
         }
         _stale = false;
 
