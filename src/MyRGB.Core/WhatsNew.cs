@@ -11,6 +11,14 @@ public static class WhatsNew
     /// <summary>Newest first.</summary>
     public static IReadOnlyList<Release> Releases { get; } =
     [
+        new(new(0, 10, 0), ["Smart room lights: WLED strips, Govee lights and Nanoleaf panels can join in from the Devices page. MyRGB only talks to lights you add.",
+                            "Typing effects in the Studio: keys glow, ripple or warm up as you type, or paint each key a color yourself. MyRGB only notices which key went down, only while a typing effect plays, and keeps nothing.",
+                            "Match Screen preset: your lights follow what's on your main screen, so games and films spill into the room.",
+                            "Game lighting for Counter-Strike 2 and Dota 2: your health, hits, flashbangs and the bomb show on your lights. Off until you turn it on in Settings.",
+                            "Wallpapers can now be a web page, or a playlist of pictures, videos and pages that changes every few minutes. Video wallpapers pause while a laptop runs on battery.",
+                            "Fan curves can follow the hottest of several temperatures, and a two-minute fan test finds each fan's real speed range.",
+                            "Make your own effects: any .js file in Documents\\MyRGB Effects shows up in the Studio.",
+                            "If no devices show up, Home now says why and what to try, instead of looking forever. Plus a handful of fixes: dimmed lights wake up as soon as you touch the mouse, and the desktop comes back if MyRGB is closed with a wallpaper on."]),
         new(new(0, 9, 2), ["Video wallpapers now play on your graphics card, which takes most of the work off your processor. If one ever flickers or won't play, turn off \"Use the graphics card\" in Settings > Video wallpapers."]),
         new(new(0, 9, 1), ["Video wallpapers: pick \"A video\" on the Wallpapers page and MyRGB loops it behind your desktop icons, without sound. Match Wallpaper lights follow the video too."]),
         new(new(0, 9, 0), ["New Wallpapers page: MyRGB can play a moving wallpaper behind your desktop icons, across all your screens. Show whatever your lights play, one preset you pick, or a picture. It pauses while a game or full-screen video covers the screen.",
