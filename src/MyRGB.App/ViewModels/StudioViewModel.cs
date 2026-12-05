@@ -4,7 +4,9 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MyRGB.App.Services;
+using MyRGB.Core.Devices;
 using MyRGB.Core.Effects;
+using MyRGB.Core.Layout;
 using MyRGB.Core.Presets;
 using MyRGB.Scripting;
 
@@ -270,9 +272,29 @@ public sealed partial class StudioViewModel : ObservableObject
         {
             var values = CurrentSettings();
             foreach (var spec in def.Parameters)
-                Parameters.Add(ParameterViewModel.Create(spec, values.GetValueOrDefault(spec.Key) ?? spec.DefaultValue, OnParameterChanged));
+                Parameters.Add(ParameterViewModel.Create(spec, values.GetValueOrDefault(spec.Key) ?? spec.DefaultValue, OnParameterChanged, KeyboardToPaint));
         }
         NotifySettingsHeader();
+    }
+
+    /// <summary>
+    /// The keyboard the key painter shows: the device being edited if it's a per-key keyboard, else the
+    /// first one connected, else a standard layout.
+    /// </summary>
+    private KeyboardShape KeyboardToPaint()
+    {
+        var devices = _host.Devices.Devices;
+        var candidates = devices.Where(d => d.Id == SelectedTarget.DeviceId)
+            .Concat(devices.Where(d => d.Type == DeviceType.Keyboard))
+            .Concat(devices.Where(d => d.Type == DeviceType.Keypad));
+        foreach (var d in candidates)
+        {
+            var p = _host.Layout.GetOrCreate(d);
+            // How the box looks on the 16:9 canvas: wider than tall by this much.
+            double aspect = p.Width * CanvasLayout.Aspect / Math.Max(0.01, p.Height);
+            if (KeyboardShape.FromDevice(d, aspect) is { } shape) return shape;
+        }
+        return KeyboardShape.Standard();
     }
 
     private void NotifySettingsHeader()

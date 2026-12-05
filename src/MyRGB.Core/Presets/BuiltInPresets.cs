@@ -32,6 +32,8 @@ public static class BuiltInPresets
         P("visualizer-bass", "Bass Bar", "visualizer", ("style", "Bar"), ("foreground", "Rainbow Bars"), ("background", "Black")),
         P("visualizer-glow", "Bass Glow", "visualizer", ("style", "Single color"), ("foreground", "Spectrum Cycle"), ("background", "Color Wheel"), ("bgBrightness", "5")),
         P("music-waves", "Music Waves", "audio-waves"),
+        P("typing-ripples", "Typing Ripples", "key-ripples"),
+        P("painted-keys", "Gaming Keys", "painted-keys"),
         P("wallpaper", "Match Wallpaper", "wallpaper"),
         P("screen", "Match Screen", "screen"),
         P("breathing-red", "Breathing Red", "breathing", ("color", "#FF0020")),

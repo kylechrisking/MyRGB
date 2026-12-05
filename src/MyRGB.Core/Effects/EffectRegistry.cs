@@ -34,6 +34,10 @@ public sealed class EffectRegistry
             WallpaperEffect.Definition,
             GameEventsEffect.Definition,
             ScreenEffect.Definition,
+            KeyGlowEffect.Definition,
+            KeyRipplesEffect.Definition,
+            TypingHeatmapEffect.Definition,
+            PaintedKeysEffect.Definition,
         })
             r.Register(d);
         return r;

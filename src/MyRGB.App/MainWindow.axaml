@@ -662,6 +662,23 @@
                               <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" />
                             </StackPanel>
                           </DataTemplate>
+                          <DataTemplate DataType="vm:KeyColorsParameterViewModel">
+                            <StackPanel Spacing="8" Margin="0,4,0,12">
+                              <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                  <TextBlock Classes="muted" Text="Paint with" VerticalAlignment="Center" />
+                                  <ColorPicker Color="{Binding Brush}" IsAlphaVisible="False" />
+                                </StackPanel>
+                              </Grid>
+                              <ctl:KeyPainter />
+                              <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding ShapeNote}" />
+                              <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Classes="ghost" Content="Paint every key" Command="{Binding FillAllCommand}" />
+                                <Button Classes="ghost" Content="Clear all" Command="{Binding ClearAllCommand}" />
+                              </StackPanel>
+                            </StackPanel>
+                          </DataTemplate>
                           <DataTemplate DataType="vm:BoolParameterViewModel">
                             <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,8">
                               <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
