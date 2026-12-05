@@ -937,13 +937,13 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- Lights on the home network (WLED and Govee). Nothing on the network is touched until one is added. -->
+                <!-- Lights on the home network (WLED, Govee and Nanoleaf). Nothing on the network is touched until one is added. -->
                 <Border Classes="panel" DataContext="{Binding NetworkLights}" x:DataType="vm:NetworkLightsViewModel">
                   <StackPanel Spacing="10">
                     <StackPanel Spacing="2">
                       <TextBlock Classes="section" Text="Lights on your network" />
                       <TextBlock Classes="muted" TextWrapping="Wrap"
-                                 Text="Room lights can join in with your PC: LED strips running WLED, and Govee lights. For Govee, first turn on LAN Control for each light in the Govee Home app. Add a light by its address, or let MyRGB look for them. MyRGB only talks to lights you add here." />
+                                 Text="Room lights can join in with your PC: LED strips running WLED, Govee lights and Nanoleaf panels. For Govee, first turn on LAN Control for each light in the Govee Home app. A Nanoleaf asks you to hold its power button once to pair. Add a light by its address, or let MyRGB look for them. MyRGB only talks to lights you add here." />
                     </StackPanel>
                     <ItemsControl ItemsSource="{Binding Lights}" IsVisible="{Binding HasLights}">
                       <ItemsControl.ItemTemplate>
@@ -973,14 +973,14 @@
                               <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                               <TextBlock Classes="muted" FontSize="12" Text="{Binding Detail}" />
                             </StackPanel>
-                            <Button Grid.Column="1" Classes="ghost" Content="Add" Command="{Binding AddCommand}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="ghost" Content="{Binding ActionLabel}" Command="{Binding AddCommand}" VerticalAlignment="Center" />
                           </Grid>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
-                               Text="While MyRGB runs, it sets the light's colors itself. A Govee light takes one color for the whole light. Close MyRGB or remove a WLED light and it goes back to its own effect after a few seconds; a Govee light keeps the last color it was given. Philips Hue and Nanoleaf aren't supported yet." />
+                               Text="While MyRGB runs, it sets the light's colors itself. A Govee light takes one color for the whole light; each Nanoleaf panel gets its own. Close MyRGB or remove a light and WLED goes back to its own effect after a few seconds, and a Nanoleaf goes back to the scene it was showing; a Govee light keeps the last color it was given. Philips Hue isn't supported yet." />
                   </StackPanel>
                 </Border>
 

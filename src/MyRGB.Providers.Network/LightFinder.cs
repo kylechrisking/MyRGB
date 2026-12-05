@@ -5,18 +5,21 @@ using System.Text;
 namespace MyRGB.Providers.Network;
 
 /// <summary>A light that answered, ready to add.</summary>
-public sealed record FoundLight(NetworkLightKind Kind, string Address, string Name, int LedCount)
+public sealed record FoundLight(NetworkLightKind Kind, string Address, string Name, int LedCount, string? Token = null)
 {
-    public NetworkLight ToSetting() => new(Kind, Address, Name);
+    /// <summary>A Nanoleaf has to be paired (power button held) before MyRGB may use it.</summary>
+    public bool NeedsPairing => Kind == NetworkLightKind.Nanoleaf && Token is null;
+
+    public NetworkLight ToSetting() => new(Kind, Address, Name, Token);
 }
 
 /// <summary>
-/// Finds and checks lights on the home network (WLED and Govee). Only runs when the user asks ("Find lights" or "Add"),
+/// Finds and checks lights on the home network (WLED, Govee and Nanoleaf). Only runs when the user asks ("Find lights" or "Add"),
 /// never in the background.
 /// </summary>
 public static class LightFinder
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
+    internal static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
     private static readonly IPEndPoint MdnsGroup = new(IPAddress.Parse("224.0.0.251"), 5353);
 
     /// <summary>Ask the light at <paramref name="address"/> what it is. Null if nothing answers like WLED.</summary>
@@ -30,8 +33,22 @@ public static class LightFinder
         var wled = ReadWledInfoAsync(address, ct);
         var govee = IPAddress.TryParse(address, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork
             ? CheckGoveeAsync(ip, ct) : Task.FromResult<FoundLight?>(null);
+        var nanoleaf = NanoleafApi.IsNanoleafAsync(address, ct);
         if (await wled is { } info) return new FoundLight(NetworkLightKind.Wled, address, info.Name, info.LedCount);
+        if (await nanoleaf) return new FoundLight(NetworkLightKind.Nanoleaf, address, "Nanoleaf", 0);
         return await govee;
+    }
+
+    /// <summary>
+    /// Pair with a Nanoleaf whose power button was just held for 5 to 7 seconds. Returns the light with its
+    /// key and real name, or null if it wasn't in pairing mode.
+    /// </summary>
+    public static async Task<FoundLight?> PairAsync(FoundLight light, CancellationToken ct = default)
+    {
+        if (light.Kind != NetworkLightKind.Nanoleaf) return light;
+        if (await NanoleafApi.PairAsync(light.Address, ct) is not { } token) return null;
+        var info = await NanoleafApi.ReadInfoAsync(light.Address, token, ct);
+        return light with { Token = token, Name = info?.Name ?? light.Name, LedCount = info?.Panels.Count ?? 0 };
     }
 
     private static async Task<FoundLight?> CheckGoveeAsync(IPAddress ip, CancellationToken ct)
@@ -73,8 +90,8 @@ public static class LightFinder
     public static async Task<IReadOnlyList<FoundLight>> FindAsync(TimeSpan listenFor, CancellationToken ct = default)
     {
         var govee = FindGoveeAsync(listenFor, ct);
-        var wled = FindWledAsync(listenFor, ct);
-        return [.. (await wled).Concat(await govee).OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)];
+        var mdns = FindMdnsAsync(listenFor, ct);
+        return [.. (await mdns).Concat(await govee).OrderBy(l => l.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
     private static async Task<IReadOnlyList<FoundLight>> FindGoveeAsync(TimeSpan listenFor, CancellationToken ct)
@@ -91,10 +108,11 @@ public static class LightFinder
         }
     }
 
-    private static async Task<IReadOnlyList<FoundLight>> FindWledAsync(TimeSpan listenFor, CancellationToken ct)
+    /// <summary>WLED and Nanoleaf announce themselves over mDNS: ask for both, then check each address that answers.</summary>
+    private static async Task<IReadOnlyList<FoundLight>> FindMdnsAsync(TimeSpan listenFor, CancellationToken ct)
     {
-        var query = MdnsQuery("_wled._tcp.local");
-        var answered = new HashSet<IPAddress>();
+        byte[][] queries = [MdnsQuery("_wled._tcp.local"), MdnsQuery("_nanoleafapi._tcp.local")];
+        var answered = new Dictionary<IPAddress, NetworkLightKind>();
         var sockets = new List<UdpClient>();
         try
         {
@@ -118,8 +136,11 @@ public static class LightFinder
             {
                 foreach (var udp in sockets)
                 {
-                    try { await udp.SendAsync(query, MdnsGroup, ct); }
-                    catch (SocketException) { }
+                    foreach (var query in queries)
+                    {
+                        try { await udp.SendAsync(query, MdnsGroup, ct); }
+                        catch (SocketException) { }
+                    }
                 }
                 try { await Task.Delay(TimeSpan.FromMilliseconds(800), listen.Token); }
                 catch (OperationCanceledException) { }
@@ -132,22 +153,27 @@ public static class LightFinder
         }
         ct.ThrowIfCancellationRequested();
 
-        List<IPAddress> addresses;
+        List<KeyValuePair<IPAddress, NetworkLightKind>> addresses;
         lock (answered) addresses = [.. answered];
-        var checks = await Task.WhenAll(addresses.Select(async a =>
-            await ReadWledInfoAsync(a.ToString(), ct) is { } info ? new FoundLight(NetworkLightKind.Wled, a.ToString(), info.Name, info.LedCount) : null));
+        var checks = await Task.WhenAll(addresses.Select(async a => a.Value switch
+        {
+            NetworkLightKind.Wled => await ReadWledInfoAsync(a.Key.ToString(), ct) is { } info
+                ? new FoundLight(NetworkLightKind.Wled, a.Key.ToString(), info.Name, info.LedCount) : null,
+            _ => await NanoleafApi.IsNanoleafAsync(a.Key.ToString(), ct)
+                ? new FoundLight(NetworkLightKind.Nanoleaf, a.Key.ToString(), "Nanoleaf", 0) : null,
+        }));
         return checks.OfType<FoundLight>().ToList();
     }
 
-    private static async Task ReceiveAsync(UdpClient udp, HashSet<IPAddress> answered, CancellationToken ct)
+    private static async Task ReceiveAsync(UdpClient udp, Dictionary<IPAddress, NetworkLightKind> answered, CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
             try
             {
                 var result = await udp.ReceiveAsync(ct);
-                if (MentionsWled(result.Buffer))
-                    lock (answered) answered.Add(result.RemoteEndPoint.Address);
+                if (Announces(result.Buffer) is { } kind)
+                    lock (answered) answered[result.RemoteEndPoint.Address] = kind;
             }
             catch (OperationCanceledException) { return; }
             catch (SocketException) { return; }
@@ -169,7 +195,12 @@ public static class LightFinder
         return [.. bytes];
     }
 
-    /// <summary>True for an mDNS response (QR bit set) that carries the "_wled" label anywhere in it.</summary>
-    internal static bool MentionsWled(ReadOnlySpan<byte> packet) =>
-        packet.Length > 12 && (packet[2] & 0x80) != 0 && packet.IndexOf("\u0005_wled"u8) >= 0;
+    /// <summary>Which light an mDNS response (QR bit set) is about, by the service label it carries. Null for anything else.</summary>
+    internal static NetworkLightKind? Announces(ReadOnlySpan<byte> packet)
+    {
+        if (packet.Length <= 12 || (packet[2] & 0x80) == 0) return null;
+        if (packet.IndexOf("\u0005_wled"u8) >= 0) return NetworkLightKind.Wled;
+        if (packet.IndexOf("\u000c_nanoleafapi"u8) >= 0) return NetworkLightKind.Nanoleaf;
+        return null;
+    }
 }

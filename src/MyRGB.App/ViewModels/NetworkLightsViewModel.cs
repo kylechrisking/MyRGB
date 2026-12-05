@@ -8,7 +8,7 @@ using MyRGB.Providers.Network;
 namespace MyRGB.App.ViewModels;
 
 /// <summary>
-/// "Lights on your network" on the Devices page: WLED and Govee lights the user adds by address or finds with a
+/// "Lights on your network" on the Devices page: WLED, Govee and Nanoleaf lights the user adds by address or finds with a
 /// short look around the network. Nothing on the network is touched until a light is added here.
 /// </summary>
 public sealed partial class NetworkLightsViewModel : ObservableObject
@@ -39,7 +39,7 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
     private async Task Add()
     {
         var address = NewAddress.Trim();
-        if (address.Length == 0) { Note = "Type the light's address first. The WLED app shows it; for Govee, look in your router's list of devices."; return; }
+        if (address.Length == 0) { Note = "Type the light's address first. The WLED and Nanoleaf apps show it; for Govee, look in your router's list of devices."; return; }
         IsBusy = true;
         Note = $"Asking {address}…";
         try
@@ -47,11 +47,12 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
             var light = await LightFinder.CheckAsync(address);
             if (light is null)
             {
-                Note = $"Nothing at {address} answered like a WLED or Govee light. Check the address, that this PC is on the same network, and for Govee that LAN Control is on in the Govee Home app.";
+                Note = $"Nothing at {address} answered like a WLED, Govee or Nanoleaf light. Check the address, that this PC is on the same network, and for Govee that LAN Control is on in the Govee Home app.";
                 return;
             }
-            AddLight(light);
             NewAddress = "";
+            if (light.NeedsPairing) { OfferPairing(light); return; }
+            AddLight(light);
         }
         finally
         {
@@ -72,13 +73,43 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
             foreach (var f in found.Where(f => !Lights.Any(l => SameLight(l.Light.Address, f.Address))))
                 Found.Add(new FoundLightRow(f, this));
             OnPropertyChanged(nameof(HasFound));
-            Note = found.Count == 0
+            Note = Found.Any(f => f.Light.NeedsPairing) ? PairingHint
+                : found.Count == 0
                 ? "No lights answered. Govee lights only answer once LAN Control is on in the Govee Home app. If you know a light's address, type it in and press Add."
                 : Found.Count == 0 ? "Found only lights you've already added." : "";
         }
         catch (Exception ex)
         {
             Note = $"Couldn't look around the network: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private const string PairingHint =
+        "To pair a Nanoleaf, hold its power button for 5 to 7 seconds until the lights flash, then press Pair within 30 seconds.";
+
+    private void OfferPairing(FoundLight light)
+    {
+        if (!Found.Any(f => SameLight(f.Light.Address, light.Address))) Found.Add(new FoundLightRow(light, this));
+        OnPropertyChanged(nameof(HasFound));
+        Note = PairingHint;
+    }
+
+    internal async Task Pair(FoundLightRow row)
+    {
+        IsBusy = true;
+        Note = $"Pairing with {row.Name}…";
+        try
+        {
+            if (await LightFinder.PairAsync(row.Light) is { } paired) AddLight(paired);
+            else Note = $"{row.Name} didn't let MyRGB in. Hold its power button for 5 to 7 seconds until the lights flash, then press Pair again within 30 seconds.";
+        }
+        catch (Exception ex)
+        {
+            Note = $"Couldn't pair with {row.Name}: {ex.Message}";
         }
         finally
         {
@@ -119,7 +150,12 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
 
     /// <summary>"60 LEDs" for a strip; Govee's local control only sets the whole light.</summary>
     internal static string Size(FoundLight light) =>
-        light.Kind == NetworkLightKind.Govee ? "one color for the whole light" : light.LedCount == 1 ? "1 LED" : $"{light.LedCount} LEDs";
+        light.Kind switch
+        {
+            NetworkLightKind.Govee => "one color for the whole light",
+            NetworkLightKind.Nanoleaf => light.NeedsPairing ? "needs pairing" : light.LedCount == 1 ? "1 panel" : $"{light.LedCount} panels",
+            _ => light.LedCount == 1 ? "1 LED" : $"{light.LedCount} LEDs",
+        };
 
     private static bool SameLight(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
 }
@@ -145,7 +181,12 @@ public sealed partial class FoundLightRow(FoundLight light, NetworkLightsViewMod
     public FoundLight Light { get; } = light;
     public string Name => Light.Name;
     public string Detail => $"{Light.Address} · {NetworkLightsViewModel.Size(Light)}";
+    public string ActionLabel => Light.NeedsPairing ? "Pair" : "Add";
 
     [RelayCommand]
-    private void Add() => owner.AddLight(Light);
+    private async Task Add()
+    {
+        if (Light.NeedsPairing) await owner.Pair(this);
+        else owner.AddLight(Light);
+    }
 }
