@@ -66,11 +66,14 @@ public class NetworkLightsTests
     {
         var q = LightFinder.MdnsQuery("_wled._tcp.local");
         Assert.Equal(1, q[5]); // one question
-        Assert.False(LightFinder.MentionsWled(q)); // a question, not an answer
+        Assert.Null(LightFinder.Announces(q)); // a question, not an answer
 
         var answer = (byte[])q.Clone();
         answer[2] = 0x84; // response, authoritative
-        Assert.True(LightFinder.MentionsWled(answer));
+        Assert.Equal(NetworkLightKind.Wled, LightFinder.Announces(answer));
+        var leaf = LightFinder.MdnsQuery("_nanoleafapi._tcp.local");
+        leaf[2] = 0x84;
+        Assert.Equal(NetworkLightKind.Nanoleaf, LightFinder.Announces(leaf));
     }
 }
 
@@ -95,5 +98,39 @@ public class GoveeLanTests
         Assert.Equal("H6199", info?.Model);
         Assert.Null(GoveeLan.Parse("not json"u8));
         Assert.Null(GoveeLan.ReadScan(GoveeLan.Parse("""{"msg":{"cmd":"scan","data":{"ip":"nope"}}}"""u8)?.Data));
+    }
+}
+
+public class NanoleafTests
+{
+    private const string Info = """
+        {"name":"Living room","serialNo":"S19124C8036","model":"NL42",
+         "panelLayout":{"layout":{"numPanels":4,"sideLength":100,"positionData":[
+           {"panelId":11,"x":0,"y":0,"o":0,"shapeType":7},
+           {"panelId":22,"x":200,"y":0,"o":0,"shapeType":7},
+           {"panelId":33,"x":100,"y":100,"o":0,"shapeType":7},
+           {"panelId":0,"x":100,"y":0,"o":0,"shapeType":12}]}}}
+        """;
+
+    [Fact]
+    public void Reads_panels_at_their_places_without_the_controller()
+    {
+        var info = NanoleafApi.ParseInfo(Info)!;
+        Assert.Equal("Living room", info.Name);
+        Assert.Equal(new[] { 11, 22, 33 }, info.Panels.Select(p => p.Id));
+        // Wider than tall: x spans 0..1, y is centred, and the panel higher on the wall is nearer the top.
+        Assert.Equal((0f, 0.75f), (info.Panels[0].X, info.Panels[0].Y));
+        Assert.Equal((1f, 0.75f), (info.Panels[1].X, info.Panels[1].Y));
+        Assert.Equal((0.5f, 0.25f), (info.Panels[2].X, info.Panels[2].Y));
+    }
+
+    [Fact]
+    public void Writes_a_v2_stream_frame()
+    {
+        var panels = NanoleafApi.ParseInfo(Info)!.Panels;
+        var buf = new byte[NanoleafApi.FrameSize(panels.Count)];
+        int len = NanoleafApi.WriteFrame(buf, panels, new Rgb[] { new(1, 2, 3), new(4, 5, 6), new(7, 8, 9) });
+        Assert.Equal(2 + 3 * 8, len);
+        Assert.Equal(new byte[] { 0, 3, 0, 11, 1, 2, 3, 0, 0, 1, 0, 22, 4, 5, 6, 0, 0, 1 }, buf[..18]);
     }
 }

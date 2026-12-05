@@ -7,7 +7,7 @@ using MyRGB.Core.Devices;
 namespace MyRGB.Providers.Network;
 
 /// <summary>
-/// Lights on the home network that the user added on the Devices page: WLED and Govee. With none added it does
+/// Lights on the home network that the user added on the Devices page: WLED, Govee and Nanoleaf. With none added it does
 /// nothing at all, not even a network scan.
 /// </summary>
 public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
@@ -69,14 +69,17 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             var wanted = lights.Select(l => l.Address.Trim()).ToList();
 
             // Forget lights the user removed.
+            var removed = new List<IRgbDevice>();
             lock (_online)
             {
                 foreach (var gone in _online.Keys.Except(wanted, StringComparer.OrdinalIgnoreCase).ToList())
                 {
-                    (_online[gone] as IDisposable)?.Dispose();
+                    removed.Add(_online[gone]);
                     _online.Remove(gone);
                 }
             }
+            // Outside the lock: a Nanoleaf puts its own effect back over the network, which takes a moment.
+            foreach (var d in removed) (d as IDisposable)?.Dispose();
             foreach (var gone in _offlineSince.Keys.Except(wanted, StringComparer.OrdinalIgnoreCase).ToList())
                 _offlineSince.Remove(gone);
 
@@ -120,10 +123,11 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             {
                 NetworkLightKind.Wled => await ConnectWledAsync(address, ct),
                 NetworkLightKind.Govee => await ConnectGoveeAsync(address, light.Name, ct),
+                NetworkLightKind.Nanoleaf when light.Token is { } token => await ConnectNanoleafAsync(address, token, ct),
                 _ => null,
             };
         }
-        catch (SocketException ex)
+        catch (Exception ex) when (ex is SocketException or HttpRequestException)
         {
             _log.LogWarning("Couldn't reach {Kind} light at {Address}: {Reason}", light.Kind, address, ex.Message);
         }
@@ -162,6 +166,18 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
         return new GoveeDevice(ip, info?.DeviceId ?? address, info?.Model ?? "", name);
     }
 
+    private async Task<IRgbDevice?> ConnectNanoleafAsync(string address, string token, CancellationToken ct)
+    {
+        var info = await NanoleafApi.ReadInfoAsync(address, token, ct);
+        var ip = info is null ? null : await ResolveAsync(address, ct);
+        if (info is null || ip is null) return null;
+        var previous = await NanoleafApi.SelectedEffectAsync(address, token, ct);
+        await NanoleafApi.StartStreamingAsync(address, token, ct);
+        _log.LogInformation("Nanoleaf {Name} ({Model}) at {Address}: {Panels} panels; was showing {Effect}",
+            info.Name, info.Model, address, info.Panels.Count, previous ?? "(nothing named)");
+        return new NanoleafDevice(ip, address, token, info, previous);
+    }
+
     /// <summary>True if the light answers now; used while waiting for a missing one to come back.</summary>
     private static async Task<bool> AnswersAsync(NetworkLight light, CancellationToken ct)
     {
@@ -171,10 +187,11 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             {
                 NetworkLightKind.Wled => await LightFinder.ReadWledInfoAsync(light.Address.Trim(), ct) is not null,
                 NetworkLightKind.Govee => await ResolveAsync(light.Address.Trim(), ct) is { } ip && await GoveeLan.AnswersAsync(ip, ct),
+                NetworkLightKind.Nanoleaf => light.Token is { } token && await NanoleafApi.ReadInfoAsync(light.Address.Trim(), token, ct) is not null,
                 _ => false,
             };
         }
-        catch (SocketException)
+        catch (Exception ex) when (ex is SocketException or HttpRequestException)
         {
             return false;
         }
