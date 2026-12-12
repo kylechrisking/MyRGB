@@ -20,7 +20,7 @@ class Program
             return;
         }
 
-        StartMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
+        StartMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase) || Services.StoreEdition.StartedWithWindows();
         LogCrashes();
 
         // One instance only: it owns the devices and the API port. A second launch just

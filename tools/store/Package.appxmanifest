@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store package of MyRGB. tools\build-store-package.ps1 fills in the values in
+  braces: the identity comes from Partner Center (Product identity), the version from
+  Directory.Build.props. The app inside is the same build as the installer's.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+
+  <Identity Name="{IdentityName}" Publisher="{Publisher}" Version="{Version}" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>MyRGB</DisplayName>
+    <PublisherDisplayName>{PublisherDisplayName}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="MyRGB" Executable="MyRGB.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="MyRGB" Description="Control the RGB lights in your PC from one app."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- "Start with Windows": off until the person turns it on in MyRGB (or in Settings > Apps > Startup). -->
+        <desktop:Extension Category="windows.startupTask" Executable="MyRGB.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="MyRGBStartup" Enabled="false" DisplayName="MyRGB" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Only for the optional helpers the person turns on (temperatures and fan control, RAM
+         lighting): one Windows prompt, and what runs as administrator is copied to Program Files first. -->
+    <rescap:Capability Name="allowElevation" />
+  </Capabilities>
+</Package>

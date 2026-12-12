@@ -163,6 +163,7 @@ public sealed partial class MainViewModel : ObservableObject
         nudge.Tick += (_, _) =>
         {
             nudge.Interval = TimeSpan.FromHours(1);
+            _ = Account.LoadStoreTipsAsync(); // Store copy only; once
             SupportNudge.Check(DateTime.Now);
         };
         nudge.Start();

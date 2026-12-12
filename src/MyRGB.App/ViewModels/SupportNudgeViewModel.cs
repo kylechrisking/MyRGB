@@ -41,7 +41,7 @@ public sealed partial class SupportNudgeViewModel : ObservableObject
             _host.ScheduleSave();
         }
         IsOpen = ShouldAsk(s.DaysUsed, s.SupportAskedAt, s.SupportAskOff, now)
-            && s.HasSeenWelcome && !_account.IsSupporter && Link is not null;
+            && s.HasSeenWelcome && !_account.IsSupporter && (Link is not null || StoreTips.Available);
     }
 
     internal static bool ShouldAsk(int daysUsed, DateTime? askedAt, bool off, DateTime now) =>
@@ -55,8 +55,15 @@ public sealed partial class SupportNudgeViewModel : ObservableObject
     [RelayCommand]
     private void Support()
     {
-        if (Link is { } url) AccountViewModel.OpenLink(url);
+        Go();
         Answer();
+    }
+
+    /// <summary>The Store copy tips through the Store, one click with the person's Microsoft account; otherwise the web page.</summary>
+    private void Go()
+    {
+        if (_account.FirstStoreTip is { } tip) _ = _account.GiveTipAsync(tip);
+        else if (Link is { } url) AccountViewModel.OpenLink(url);
     }
 
     /// <summary>
@@ -66,8 +73,7 @@ public sealed partial class SupportNudgeViewModel : ObservableObject
     [RelayCommand]
     private void OpenSupport()
     {
-        if (Link is not { } url) return;
-        AccountViewModel.OpenLink(url);
+        Go();
         Answer();
     }
 

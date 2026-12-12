@@ -139,6 +139,7 @@ public sealed class AppHost : IAsyncDisposable
         Cloud = _options.Cloud?.Invoke()
                 ?? (CloudConfig.Load() is { } cloud ? new SupabaseCloud(cloud, _options.DataDirectory) : new OfflineCloud());
         Updates = _options.Updates?.Invoke() ?? new UpdateFeed();
+        StoreTips = new StoreTips(Logs.CreateLogger<StoreTips>());
         Sync = new PresetSync(Cloud, Presets, _options.DataDirectory);
 
         SensorSource = _options.Sensors?.Invoke() ?? OpenSensors();
@@ -161,6 +162,7 @@ public sealed class AppHost : IAsyncDisposable
 
     public ICloud Cloud { get; }
     public UpdateFeed Updates { get; }
+    public StoreTips StoreTips { get; }
     public PresetSync Sync { get; }
 
     /// <summary>Sync presets a few seconds after the last change, so a burst of edits is one upload.</summary>

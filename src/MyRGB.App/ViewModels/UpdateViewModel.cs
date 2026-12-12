@@ -42,12 +42,16 @@ public sealed partial class UpdateViewModel(AppHost host) : ObservableObject
     /// <summary>0..1 while an installer downloads.</summary>
     [ObservableProperty] private double _progress;
 
+    /// <summary>The Store updates its own copy; MyRGB's updater stays out of the way.</summary>
+    public bool IsStoreInstall => StoreEdition.IsStoreInstall;
+
     public bool ShowStrip => Available is not null && _dismissed != Available.Version;
     public string VersionText => $"MyRGB {CurrentVersion}";
 
     /// <summary>The quiet first look a little after startup, then hourly while MyRGB runs; a check that finds nothing says nothing.</summary>
     public void CheckOnStart()
     {
+        if (IsStoreInstall) return;
         if (_host.Settings.CheckForUpdates && _host.Updates is not null)
             _ = CheckAsync(notify: false);
     }
@@ -57,7 +61,7 @@ public sealed partial class UpdateViewModel(AppHost host) : ObservableObject
 
     private async Task CheckAsync(bool notify)
     {
-        if (_host.Updates is not { } feed || Busy) return;
+        if (_host.Updates is not { } feed || Busy || IsStoreInstall) return;
         if (notify)
         {
             Busy = true;

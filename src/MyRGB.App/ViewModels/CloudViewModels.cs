@@ -132,6 +132,50 @@ public sealed partial class AccountViewModel : ObservableObject
         .ToList();
     public bool HasSupportLinks => SupportLinks.Count > 0;
 
+    /// <summary>Tips through the Microsoft Store, with their prices; only in the Store copy, once set up.</summary>
+    public ObservableCollection<LinkButton> StoreTipButtons { get; } = [];
+    public bool HasStoreTips => StoreTipButtons.Count > 0;
+    [ObservableProperty] private string _tipStatus = "";
+    private readonly List<string> _storeTipIds = [];
+    private bool _storeTipsLoaded;
+
+    /// <summary>The cheapest Store tip, for the support note and the tray menu.</summary>
+    public string? FirstStoreTip => _storeTipIds.FirstOrDefault();
+
+    /// <summary>Asks the Store for the tips and their prices. Does nothing outside the Store copy.</summary>
+    public async Task LoadStoreTipsAsync()
+    {
+        if (!StoreTips.Available || _storeTipsLoaded || App.MainWindowHandle == IntPtr.Zero) return;
+        _storeTipsLoaded = true;
+        var window = App.MainWindowHandle;
+        foreach (var tip in await _host.StoreTips.LoadAsync(window))
+        {
+            _storeTipIds.Add(tip.StoreId);
+            StoreTipButtons.Add(new LinkButton($"Tip {tip.Price}", new AsyncRelayCommand(() => GiveTipAsync(tip.StoreId))));
+        }
+        OnPropertyChanged(nameof(HasStoreTips));
+        // Someone who already gave a one-time tip on this Store account isn't asked again.
+        if (await _host.StoreTips.HasTippedAsync(window)) StopAsking();
+    }
+
+    /// <summary>Opens the Store's purchase window for one tip.</summary>
+    public async Task GiveTipAsync(string storeId)
+    {
+        TipStatus = "";
+        if (await _host.StoreTips.GiveAsync(storeId, App.MainWindowHandle))
+        {
+            TipStatus = "Thank you. That really helps.";
+            StopAsking();
+        }
+    }
+
+    private void StopAsking()
+    {
+        if (_host.Settings.SupportAskOff) return;
+        _host.Settings.SupportAskOff = true;
+        _host.ScheduleSave();
+    }
+
     [ObservableProperty] private bool _isSupporter;
     [ObservableProperty] private string _supporterText = "";
     [ObservableProperty] private bool _showBadge = true;

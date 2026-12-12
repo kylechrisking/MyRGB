@@ -8,7 +8,9 @@
 param(
     [string]$Iscc,
     [switch]$SkipPublish,
-    [switch]$PublishOnly
+    [switch]$PublishOnly,
+    # Stops once artifacts\stage is ready, without Inno Setup: the Store package is built from it.
+    [switch]$StageOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -51,7 +53,7 @@ function Get-Pinned([string]$url, [string]$file, [string]$sha) {
 
 $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) { $dotnet = 'dotnet' }
-if (-not $Iscc -and -not $PublishOnly) {
+if (-not $Iscc -and -not $PublishOnly -and -not $StageOnly) {
     $Iscc = @(
         (Join-Path $root '.tools\InnoSetup\ISCC.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
@@ -121,6 +123,11 @@ New-Item -ItemType Directory -Force $setupOut | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'setup-openrgb-admin.ps1') $setupOut
 Copy-Item (Join-Path $PSScriptRoot 'installer\THIRD-PARTY-NOTICES.txt') $appOut
 Copy-Item (Join-Path $root 'docs\INSTALL.txt') $appOut
+
+if ($StageOnly) {
+    Write-Output "Staged $stage"
+    return
+}
 
 Write-Output 'Compiling installer...'
 & $Iscc /Q "/DAppVersion=$version" "/DStageDir=$stage" "/O$artifacts" (Join-Path $PSScriptRoot 'installer\MyRGB.iss')

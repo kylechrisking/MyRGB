@@ -1674,6 +1674,7 @@
                 <Border.IsVisible>
                   <MultiBinding Converter="{x:Static BoolConverters.Or}">
                     <Binding Path="Account.HasSupportLinks" />
+                    <Binding Path="Account.HasStoreTips" />
                     <Binding Path="Account.IsSupporter" />
                   </MultiBinding>
                 </Border.IsVisible>
@@ -1687,6 +1688,22 @@
                   <TextBlock Classes="body" Foreground="{DynamicResource AccentBrush}" Text="{Binding Account.SupporterText}" IsVisible="{Binding Account.IsSupporter}" />
                   <ctl:Switch IsChecked="{Binding Account.ShowBadge}" IsVisible="{Binding Account.IsSupporter}"
                                 OnContent="{l:Tr settings.supportMyrgb.showMySupporterBadge}" OffContent="{l:Tr settings.supportMyrgb.showMySupporterBadge}" />
+                  <!-- Store copy: tips through the Microsoft Store. A thank-you; they unlock nothing. -->
+                  <StackPanel Spacing="6" IsVisible="{Binding Account.HasStoreTips}">
+                    <ItemsControl ItemsSource="{Binding Account.StoreTipButtons}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LinkButton">
+                          <Button Classes="accent" Content="{Binding Label}" Command="{Binding Command}" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:Tr settings.supportMyrgb.storeTips}" />
+                    <TextBlock Classes="body" Foreground="{DynamicResource AccentBrush}" Text="{Binding Account.TipStatus}"
+                               IsVisible="{Binding Account.TipStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
                   <ItemsControl ItemsSource="{Binding Account.SupportLinks}" IsVisible="{Binding Account.HasSupportLinks}">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate>
@@ -1715,14 +1732,15 @@
               <Border Classes="panel">
                 <StackPanel Spacing="10">
                   <TextBlock Classes="section" Text="{l:Tr settings.updates.title}" />
-                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                  <TextBlock Classes="body" TextWrapping="Wrap" Text="{l:Tr settings.updates.fromTheStore}" IsVisible="{Binding Update.IsStoreInstall}" />
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" IsVisible="{Binding !Update.IsStoreInstall}">
                     <ctl:Switch IsChecked="{Binding CheckForUpdates}" OnContent="{l:Tr settings.updates.checkForUpdatesWhen}" OffContent="{l:Tr settings.updates.checkForUpdatesWhen}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Update.VersionText}" VerticalAlignment="Center" />
                     <Button Grid.Column="2" Classes="ghost" Content="{l:Tr settings.updates.checkNow}" Command="{Binding Update.CheckCommand}" IsEnabled="{Binding !Update.Busy}" />
                   </Grid>
                   <TextBlock Classes="muted" Text="{Binding Update.Status}" TextWrapping="Wrap"
                              IsVisible="{Binding Update.Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:Tr settings.updates.updatesDownloadFromThe}" />
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="{l:Tr settings.updates.updatesDownloadFromThe}" IsVisible="{Binding !Update.IsStoreInstall}" />
                 </StackPanel>
               </Border>
 

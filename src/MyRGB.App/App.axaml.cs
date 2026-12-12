@@ -32,6 +32,9 @@ public partial class App : Application
     /// <summary>The desktop wallpaper's windows, once the app is up; null in tools that render pages headless.</summary>
     public static Services.Wallpaper.WallpaperDisplay? Wallpaper { get; private set; }
 
+    /// <summary>The main window's handle, for the Store's purchase window; zero before it exists.</summary>
+    public static IntPtr MainWindowHandle => (Current as App)?._window?.TryGetPlatformHandle()?.Handle ?? IntPtr.Zero;
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -129,7 +132,16 @@ public partial class App : Application
 
         // Always there, never in the way: a plain menu item, no reminders.
         var support = new NativeMenuItem("Support MyRGB") { IsVisible = SupportNudgeViewModel.Link is not null };
-        support.Click += (_, _) => { if (SupportNudgeViewModel.Link is { } url) AccountViewModel.OpenLink(url); };
+        support.IsVisible |= StoreTips.Available;
+        support.Click += (_, _) =>
+        {
+            if (_vm?.Account.FirstStoreTip is { } tip)
+            {
+                ShowWindow(); // the Store's purchase window sits on top of MyRGB's
+                _ = _vm.Account.GiveTipAsync(tip);
+            }
+            else if (SupportNudgeViewModel.Link is { } url) AccountViewModel.OpenLink(url);
+        };
 
         var exit = new NativeMenuItem("Exit");
         exit.Click += (_, _) =>
