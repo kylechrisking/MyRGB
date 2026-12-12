@@ -27,7 +27,7 @@ public sealed partial class SupportNudgeViewModel : ObservableObject
         _account.PropertyChanged += OnAccountChanged;
     }
 
-    private static string? Link => Funding.BuyMeACoffeeUrl ?? Funding.Links.Select(l => l.Url).FirstOrDefault();
+    internal static string? Link => Funding.BuyMeACoffeeUrl ?? Funding.Links.Select(l => l.Url).FirstOrDefault();
 
     /// <summary>Count today as a day of use, then decide whether to show the note. UI thread.</summary>
     public void Check(DateTime now)
@@ -56,6 +56,18 @@ public sealed partial class SupportNudgeViewModel : ObservableObject
     private void Support()
     {
         if (Link is { } url) AccountViewModel.OpenLink(url);
+        Answer();
+    }
+
+    /// <summary>
+    /// The support link shown outside the note (the What's new panel). Counts as an answer, so the
+    /// note doesn't ask someone who just went to the support page.
+    /// </summary>
+    [RelayCommand]
+    private void OpenSupport()
+    {
+        if (Link is not { } url) return;
+        AccountViewModel.OpenLink(url);
         Answer();
     }
 

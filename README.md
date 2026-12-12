@@ -5,7 +5,8 @@ headset, RAM, fans, graphics card and motherboard can all show the same colors a
 time, even when they come from different brands. You don't need a separate app for each one.
 
 MyRGB is free and open source. It runs on Windows 10 and 11. It is made by Kyle King at
-[Root Labs](https://www.rootlabs.us).
+[Root Labs](https://www.rootlabs.us). Nothing in it is locked behind a payment. If it saves you
+from running a handful of brand apps, you can [chip in](#support-myrgb) to keep it going.
 
 It is still in beta (version 0.9.2). Most things work well, but some parts have only been tried
 on a few PCs. The [Known limits](#known-limits) section below says which.
@@ -124,6 +125,11 @@ We'd rather you know these up front:
 
 MyRGB is free, with nothing locked behind a payment, and it will stay that way. If it's useful
 to you and you'd like to help, you can [buy Kyle a coffee](https://buymeacoffee.com/migrvnes).
+Support pays for the servers behind preset sync and the community page, and for time to add
+more hardware.
+
+If you support with the same email as your MyRGB account, you get a small heart next to the
+presets you share, and room to sync and share more presets. That's the only difference.
 
 Telling a friend, or posting a photo of your setup, helps too.
 

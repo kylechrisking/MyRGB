@@ -127,6 +127,10 @@ public partial class App : Application
         _pauseItem = new NativeMenuItem("Pause animation");
         _pauseItem.Click += (_, _) => _host!.Lights.SetPaused(!_host.Lights.State.Paused);
 
+        // Always there, never in the way: a plain menu item, no reminders.
+        var support = new NativeMenuItem("Support MyRGB") { IsVisible = SupportNudgeViewModel.Link is not null };
+        support.Click += (_, _) => { if (SupportNudgeViewModel.Link is { } url) AccountViewModel.OpenLink(url); };
+
         var exit = new NativeMenuItem("Exit");
         exit.Click += (_, _) =>
         {
@@ -135,7 +139,7 @@ public partial class App : Application
         };
 
         var menu = new NativeMenu();
-        foreach (var item in new NativeMenuItemBase[] { open, _powerItem, offFor, _brightnessItem, _monitorsItem, _presetsItem, next, shuffle, _pauseItem, new NativeMenuItemSeparator(), _themesItem, new NativeMenuItemSeparator(), exit })
+        foreach (var item in new NativeMenuItemBase[] { open, _powerItem, offFor, _brightnessItem, _monitorsItem, _presetsItem, next, shuffle, _pauseItem, new NativeMenuItemSeparator(), _themesItem, new NativeMenuItemSeparator(), support, exit })
             menu.Items.Add(item);
 
         var tray = new TrayIcon

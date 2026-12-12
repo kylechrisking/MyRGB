@@ -150,6 +150,14 @@
                   <StackPanel Grid.Column="1" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Top">
                     <Button Classes="ghost" Content="{l:Tr home.gotIt}" Command="{Binding DismissWhatsNewCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
                     <Button Classes="link" Content="{l:Tr home.fullNotes}" Command="{Binding OpenReleaseNotesCommand}" />
+                    <Button Classes="link" Content="{l:Tr home.supportMyrgb}" Command="{Binding SupportNudge.OpenSupportCommand}">
+                      <Button.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="Account.HasSupportLinks" />
+                          <Binding Path="!Account.IsSupporter" />
+                        </MultiBinding>
+                      </Button.IsVisible>
+                    </Button>
                   </StackPanel>
                 </Grid>
               </Border>
