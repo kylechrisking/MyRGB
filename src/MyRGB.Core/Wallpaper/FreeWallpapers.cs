@@ -22,7 +22,7 @@ public sealed record FreeWallpaper(string Id, string Name, string About, string 
 
 /// <summary>
 /// The free wallpapers, and getting them onto the PC. Every one is made by people and is free to
-/// share: NASA's are public domain, ESO's are CC BY 4.0, the pixel art is CC0. Their makers are
+/// share: NASA's are public domain and the pixel art is CC0. Their makers are
 /// credited on the website and in THIRD-PARTY-NOTICES.txt.
 /// </summary>
 public static class FreeWallpapers
@@ -31,27 +31,21 @@ public static class FreeWallpapers
     /// remade wallpapers go in a new release with a new tag.</summary>
     public const string ReleaseUrl = "https://github.com/kylechrisking/MyRGB/releases/download/wallpapers-1/";
 
-    // Bytes and Sha256 are filled in from the encoded files when the release is made.
+    // Bytes and Sha256 are the exact files on the release. Remaking a file means a new release tag.
     public static readonly IReadOnlyList<FreeWallpaper> All =
     [
-        new("milky-way-desert", "Milky Way over the desert",
-            "The night sky turning over Chile's Atacama desert. A photographer's time-lapse.",
-            "ESO/B. Tafreshi", 0, ""),
-        new("telescope-stars", "Telescope under the stars",
-            "A giant telescope at work while the stars wheel overhead.",
-            "ESO/C. Malin", 0, ""),
-        new("sun-surface", "The Sun up close",
-            "The Sun's surface, glowing and shifting, filmed by a NASA spacecraft.",
-            "NASA/SDO/M. Kornmesser/L. Calcada (ESO)", 0, ""),
         new("perpetual-ocean", "Perpetual Ocean",
-            "The world's ocean currents swirling, like a moving painting. Made from real ocean data.",
-            "NASA/Goddard Space Flight Center Scientific Visualization Studio", 0, ""),
+            "The ocean currents off North America swirling, like a moving painting. Made from real ocean data.",
+            "NASA/Goddard Space Flight Center Scientific Visualization Studio", 27_513_037,
+            "882108115c236845184e5e9375bcc4d8ab53fe46e9c6023007564ec888812535"),
         new("earth-from-station", "Earth from the space station",
-            "Earth drifting by below, filmed with a 4K camera on the International Space Station.",
-            "NASA", 0, ""),
-        new("pixel-night", "Pixel night",
-            "A quiet pixel-art night scene. Goes well with the Retro theme.",
-            "jaymeehuynh (OpenGameArt, CC0)", 0, ""),
+            "A hurricane, then a sea of clouds, filmed with a 4K camera on the International Space Station.",
+            "NASA", 11_234_215,
+            "b43ea2433928cf47cfa85e7aab991595e558c18b3e719b31f1addcda1a371e76"),
+        new("rainy-window", "Rainy window",
+            "Pixel art of a castle window on a stormy night, with a candle and the odd flash of lightning. Goes well with the Retro theme.",
+            "jaymeehuynh (Fading Pixels), CC0", 1_682_014,
+            "57353797ed2414c4b103d6c3fb216fabf00a919770e1818f4e62b5b5a45f2d8a"),
     ];
 
     public static FreeWallpaper? Find(string? id) => All.FirstOrDefault(w => w.Id == id);

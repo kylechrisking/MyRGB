@@ -668,7 +668,7 @@
                     <TextBlock Classes="section" Text="What the wallpaper shows" />
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromFree}" Content="Free wallpapers" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Free"
-                              ToolTip.Tip="Moving wallpapers made by photographers, scientists and artists, free to use" />
+                              ToolTip.Tip="Moving wallpapers made by NASA scientists and artists, free to use" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromLights}" Content="Your lights" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Lights"
                               ToolTip.Tip="The wallpaper plays whatever preset your lights play, and changes with them" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromPreset}" Content="A preset" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Preset"

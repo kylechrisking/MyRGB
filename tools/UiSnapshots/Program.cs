@@ -312,6 +312,7 @@ Console.WriteLine($"your effects: {vm.Studio.EffectFolderStatus} | {vm.Studio.Ef
 Shoot("04e-effect-problem");
 vm.SelectedTab = MainViewModel.StudioTab; vm.ArrangingLayout = true; Shoot("05-layout"); vm.ArrangingLayout = false;
 vm.SelectedTab = MainViewModel.WallpapersTab; Shoot("05b-wallpapers");
+vm.Wallpapers.SetSourceCommand.Execute("Free"); Dispatcher.UIThread.RunJobs(); Shoot("05i-wallpapers-free"); vm.Wallpapers.SetSourceCommand.Execute("Lights");
 vm.Wallpapers.On = true; vm.Wallpapers.SetSourceCommand.Execute("Preset"); Thread.Sleep(200); Dispatcher.UIThread.RunJobs(); Shoot("05c-wallpapers-preset");
 Console.WriteLine($"wallpaper: {vm.Wallpapers.Status} | frame {host.Wallpaper.Latest?.Width}x{host.Wallpaper.Latest?.Height} | scenes {vm.Wallpapers.Scenes.Count}");
 if (Environment.GetEnvironmentVariable("MYRGB_TEST_VIDEO") is { Length: > 0 } testVideo)
