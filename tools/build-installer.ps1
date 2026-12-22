@@ -3,9 +3,12 @@
 #   2. Downloads the official OpenRGB 1.1 Windows zip and its source (pinned SHA-256), unmodified.
 #   3. Compiles tools\installer\MyRGB.iss with Inno Setup 7 (ISCC.exe).
 # Inno Setup: pass -Iscc, or install it per-user to .tools\InnoSetup (see docs\INSTALL.txt).
+# -PublishOnly stops after step 1, so the release workflow can sign MyRGB's own files before they are
+# packed; it then runs again with -SkipPublish to build the installer from the signed files.
 param(
     [string]$Iscc,
-    [switch]$SkipPublish
+    [switch]$SkipPublish,
+    [switch]$PublishOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,7 +51,7 @@ function Get-Pinned([string]$url, [string]$file, [string]$sha) {
 
 $dotnet = Join-Path $env:LOCALAPPDATA 'Microsoft\dotnet\dotnet.exe'
 if (-not (Test-Path $dotnet)) { $dotnet = 'dotnet' }
-if (-not $Iscc) {
+if (-not $Iscc -and -not $PublishOnly) {
     $Iscc = @(
         (Join-Path $root '.tools\InnoSetup\ISCC.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7\ISCC.exe'),
@@ -88,6 +91,10 @@ if (-not $SkipPublish) {
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
         -o (Join-Path $deckOut 'bin') -nologo -v q
     if ($LASTEXITCODE -ne 0) { throw 'Plugin publish failed.' }
+}
+if ($PublishOnly) {
+    Write-Output "Published to $stage"
+    return
 }
 
 # OpenRGB is redistributed exactly as released (GPLv2): its own files, plus its LICENSE from the matching source.

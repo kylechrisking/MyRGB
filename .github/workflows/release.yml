@@ -1,0 +1,121 @@
+# Builds a release on GitHub's own Windows machines and has it signed by SignPath, then leaves a
+# draft release for Kyle to check and publish. Started by hand from the Actions tab.
+#
+# Needs these repository secrets: MYRGB_SUPABASE_URL, MYRGB_SUPABASE_KEY (the publishable key),
+# SIGNPATH_API_TOKEN. And this repository variable: SIGNPATH_ORGANIZATION_ID.
+# The SignPath project (slug "MyRGB") holds the two artifact configurations in tools/signing.
+# Every signing request waits for a manual approval in SignPath before it goes through.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      MYRGB_SUPABASE_URL: ${{ secrets.MYRGB_SUPABASE_URL }}
+      MYRGB_SUPABASE_KEY: ${{ secrets.MYRGB_SUPABASE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Install Inno Setup 7
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.0-x64.exe'
+          Invoke-WebRequest 'https://files.jrsoftware.org/is/7/innosetup-7.1.0-x64.exe' -OutFile $exe -UseBasicParsing
+          Write-Output ('Inno Setup installer SHA-256: ' + (Get-FileHash $exe -Algorithm SHA256).Hash)
+          Start-Process $exe -Wait -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/NOICONS',"/DIR=$env:GITHUB_WORKSPACE\.tools\InnoSetup"
+          if (-not (Test-Path "$env:GITHUB_WORKSPACE\.tools\InnoSetup\ISCC.exe")) { throw 'Inno Setup did not install.' }
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content Directory.Build.props)).Project.PropertyGroup.Version
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Publish MyRGB
+        shell: pwsh
+        run: ./tools/build-installer.ps1 -PublishOnly
+
+      # 1. Sign MyRGB's own programs and libraries (not OpenRGB, the .NET runtime or other libraries).
+      - name: Upload unsigned files
+        id: upload-app
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-app
+          path: artifacts/stage/
+          if-no-files-found: error
+
+      - name: Sign MyRGB's files
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: MyRGB
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: app-files
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: artifacts/signed-stage
+
+      - name: Swap in the signed files
+        shell: pwsh
+        run: |
+          Remove-Item artifacts/stage -Recurse -Force
+          Move-Item artifacts/signed-stage artifacts/stage
+
+      # 2. Pack the installer from the signed files, then sign the installer itself.
+      - name: Build installer
+        shell: pwsh
+        run: ./tools/build-installer.ps1 -SkipPublish
+
+      - name: Upload unsigned installer
+        id: upload-setup
+        uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-installer
+          path: artifacts/MyRGB-Setup-${{ steps.version.outputs.version }}.exe
+          if-no-files-found: error
+
+      - name: Sign installer
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: MyRGB
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: artifacts/signed
+
+      - name: Check signature
+        shell: pwsh
+        run: |
+          $setup = "artifacts/signed/MyRGB-Setup-${{ steps.version.outputs.version }}.exe"
+          $sig = Get-AuthenticodeSignature $setup
+          Write-Output "$($sig.Status): $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw 'The installer is not validly signed.' }
+
+      - name: Draft the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          gh release create "v$v-beta" --draft --prerelease --target $env:GITHUB_SHA `
+            --title "MyRGB $v beta" --notes 'Release notes go here.' `
+            "artifacts/signed/MyRGB-Setup-$v.exe" 'artifacts/third-party-source/OpenRGB-release_1.1.tar.gz'

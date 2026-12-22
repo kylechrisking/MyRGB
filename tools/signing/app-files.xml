@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app-files": paste into the SignPath project.
+     Signs only the programs and libraries built from this repository. Everything else in the
+     published folders (OpenRGB, the .NET runtime, Avalonia and other libraries) is left as it is. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file-set>
+      <include path="app/MyRGB.exe" />
+      <include path="app/MyRGB.*.dll" min-matches="1" max-matches="unbounded" />
+      <include path="app/helper/MyRGB.Sensors.Helper.exe" />
+      <include path="app/helper/MyRGB.*.dll" min-matches="1" max-matches="unbounded" />
+      <include path="streamdeck/com.myrgb.streamdeck.sdPlugin/bin/MyRGB.StreamDeck.exe" />
+      <for-each>
+        <authenticode-sign />
+      </for-each>
+    </pe-file-set>
+  </zip-file>
+</artifact-configuration>
