@@ -174,3 +174,21 @@ NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPO
 NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+Free wallpapers
+--------------------------------------------------------
+These are not in the installer. MyRGB downloads one when you pick it on the Wallpapers page.
+Each was trimmed and made to loop for MyRGB.
+
+Perpetual Ocean
+  NASA/Goddard Space Flight Center Scientific Visualization Studio. Public domain.
+  https://svs.gsfc.nasa.gov/3827
+
+Earth from the space station
+  NASA. Public domain.
+  https://svs.gsfc.nasa.gov/30623
+
+Rainy window
+  jaymeehuynh (Fading Pixels). CC0 1.0 (public domain dedication).
+  https://opengameart.org/content/animated-lofi-pixel-art-background-320x180
