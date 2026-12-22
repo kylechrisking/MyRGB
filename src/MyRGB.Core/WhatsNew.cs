@@ -15,6 +15,7 @@ public static class WhatsNew
                             "Typing effects in the Studio: keys glow, ripple or warm up as you type, or paint each key a color yourself. MyRGB only notices which key went down, only while a typing effect plays, and keeps nothing.",
                             "Match Screen preset: your lights follow what's on your main screen, so games and films spill into the room.",
                             "Game lighting for Counter-Strike 2 and Dota 2: your health, hits, flashbangs and the bomb show on your lights. Off until you turn it on in Settings.",
+                            "Free wallpapers: three moving wallpapers made by NASA and a pixel artist, on the Wallpapers page. Each one downloads the first time you pick it.",
                             "Wallpapers can now be a web page, or a playlist of pictures, videos and pages that changes every few minutes. Video wallpapers pause while a laptop runs on battery.",
                             "Fan curves can follow the hottest of several temperatures, and a two-minute fan test finds each fan's real speed range.",
                             "Make your own effects: any .js file in Documents\\MyRGB Effects shows up in the Studio.",
