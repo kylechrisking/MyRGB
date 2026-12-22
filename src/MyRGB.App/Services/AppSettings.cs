@@ -153,6 +153,24 @@ public sealed class AppSettings
     /// listed show the wallpaper above. Each entry is replaced whole, never changed in place (the wallpaper thread reads them).</summary>
     public List<MyRGB.App.Services.Wallpaper.ScreenWallpaper> WallpaperScreens { get; set; } = [];
 
+    /// <summary>The lock screen shows a still of MyRGB's wallpaper, updated when the wallpaper changes. Off until turned on.</summary>
+    public bool LockScreenOn { get; set; }
+
+    /// <summary>MyRGB's wallpaper is the Windows screensaver, moving, after <see cref="ScreensaverMinutes"/> away. Off until turned on.</summary>
+    public bool ScreensaverOn { get; set; }
+
+    /// <summary>Minutes without the mouse or keyboard before the screensaver starts.</summary>
+    public int ScreensaverMinutes { get; set; } = 5;
+
+    /// <summary>Windows shows the lock screen when the screensaver ends.</summary>
+    public bool ScreensaverLock { get; set; } = true;
+
+    /// <summary>On battery the screensaver shows a still picture instead of moving.</summary>
+    public bool ScreensaverStillOnBattery { get; set; } = true;
+
+    /// <summary>The Windows screensaver settings from before MyRGB's was turned on, put back when it's turned off.</summary>
+    public MyRGB.App.Services.Wallpaper.ScreensaverBefore? ScreensaverBefore { get; set; }
+
     /// <summary>The look, by <see cref="ThemeManager"/> id. Notebook unless picked otherwise.</summary>
     public string Theme { get; set; } = ThemeManager.DefaultId;
 

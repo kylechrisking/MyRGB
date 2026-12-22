@@ -120,6 +120,15 @@ public sealed class WallpaperDisplay : IDisposable
         }
     }
 
+    /// <summary>True while the screensaver shows the wallpaper: frames keep coming even with the desktop covered.</summary>
+    internal bool Watched { get; set; }
+
+    /// <summary>Raised on the UI thread after new frames are copied in, for the screensaver.</summary>
+    internal event Action? Drawn;
+
+    /// <summary>The web page on this screen's desktop, while one shows.</summary>
+    internal WebWallpaper? PageFor(string key) => _windows.FirstOrDefault(w => w.Key == key)?.Web;
+
     private bool _webFailed;
     private bool _capturing;
 
@@ -160,7 +169,7 @@ public sealed class WallpaperDisplay : IDisposable
                 _images[gone].Dispose();
                 _images.Remove(gone);
             }
-            if (_windows.Count == 0 || _windows.TrueForAll(w => w.Hidden)) return;
+            if (_windows.Count == 0 || (!Watched && _windows.TrueForAll(w => w.Hidden))) return;
             foreach (var group in groups)
             {
                 if (!_images.TryGetValue(group, out var image)) _images[group] = image = new GroupImage();
@@ -168,6 +177,7 @@ public sealed class WallpaperDisplay : IDisposable
                 else if (group.Latest is { } frame) image.CopyGrid(frame);
             }
             foreach (var w in _windows) w.Redraw();
+            Drawn?.Invoke();
         }, DispatcherPriority.Render);
     }
 
@@ -186,7 +196,7 @@ public sealed class WallpaperDisplay : IDisposable
             w.Web?.SetVisible(!w.Hidden);
             if (w.Hidden) hidden.Add(w.Key);
         }
-        _renderer.SetHidden(hidden);
+        _renderer.SetHidden(Watched ? [] : hidden);
         CaptureWebForLights();
     }
 

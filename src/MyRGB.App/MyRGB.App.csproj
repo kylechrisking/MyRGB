@@ -64,4 +64,12 @@
           DestinationFiles="@(HelperFiles->'$(OutDir)helper\%(RecursiveDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true" />
   </Target>
+
+  <!-- The screensaver: Windows only runs .scr files, so a copy of MyRGB.exe goes next to it as MyRGB.scr. -->
+  <Target Name="CopyScreensaver" AfterTargets="Build" Condition="Exists('$(TargetDir)$(AssemblyName).exe')">
+    <Copy SourceFiles="$(TargetDir)$(AssemblyName).exe" DestinationFiles="$(TargetDir)$(AssemblyName).scr" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="PublishScreensaver" AfterTargets="Publish" Condition="Exists('$(PublishDir)$(AssemblyName).exe')">
+    <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(PublishDir)$(AssemblyName).scr" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

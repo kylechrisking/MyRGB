@@ -84,6 +84,9 @@ public sealed class AppHost : IAsyncDisposable
 
     private readonly AppHostOptions _options;
     private readonly SettingsStore _store;
+
+    /// <summary>Where settings, logs and MyRGB's other files live.</summary>
+    public string DataDirectory => _store.DataDirectory;
     private readonly ILogger _log;
     private CancellationTokenSource? _saveDebounce;
     private CancellationTokenSource? _syncDebounce;
