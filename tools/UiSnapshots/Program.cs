@@ -334,13 +334,45 @@ vm.Studio.SelectedEffect = vm.Studio.Effects.First(e => e.Definition.Id == "scri
 Console.WriteLine($"your effects: {vm.Studio.EffectFolderStatus} | {vm.Studio.EffectProblem}");
 Shoot("04e-effect-problem");
 vm.SelectedTab = MainViewModel.StudioTab; vm.ArrangingLayout = true; Shoot("05-layout"); vm.ArrangingLayout = false;
-vm.SelectedTab = MainViewModel.WallpapersTab; Shoot("05b-wallpapers");
+vm.SelectedTab = MainViewModel.WallpapersTab; Shoot("05b-wallpapers"); vm.Wallpapers.NowPlaying.On = true;
 {
     // The bottom of the Wallpapers page: lock screen and screensaver.
     var scroller = window.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().Where(v => v.IsEffectivelyVisible).MaxBy(v => v.Extent.Height);
     scroller?.ScrollToEnd();
-    Shoot("05k-wallpapers-away");
+    Shoot("05k-wallpapers-away"); vm.Wallpapers.NowPlaying.On = false;
     scroller?.ScrollToHome();
+}
+{
+    // The now playing widget: with a cover, with the mouse over it, and with neither cover nor length.
+    using var art = new Avalonia.Media.Imaging.RenderTargetBitmap(new PixelSize(300, 300));
+    using (var draw = art.CreateDrawingContext())
+    {
+        draw.FillRectangle(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#1D2B45")), new Rect(0, 0, 300, 300));
+        draw.DrawEllipse(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#F2A541")), null, new Point(110, 120), 50, 50);
+        draw.DrawEllipse(new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.Parse("#E4572E")), null, new Point(205, 190), 34, 34);
+    }
+    using var png = new MemoryStream();
+    art.Save(png);
+    var playing = new MyRGB.Core.Media.NowPlaying("Player", "Paper Lanterns", "The Night Buses")
+        { Playing = true, Position = TimeSpan.FromSeconds(66), PositionAt = DateTime.UtcNow, Length = TimeSpan.FromSeconds(217), CanPlayPause = true, CanNext = true, CanPrevious = true };
+    var cards = new[] { new MyRGB.App.Services.Widgets.NowPlayingCard(), new(), new() };
+    cards[0].Show(playing, png.ToArray());
+    cards[1].Show(playing, png.ToArray()); cards[1].Hovering = true;
+    cards[2].Show(new("Browser", "A very long video title that doesn't fit on the strip", "") { CanPlayPause = true }, null);
+    var row = new Avalonia.Controls.StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 24, Margin = new Thickness(24) };
+    row.Children.AddRange(cards);
+    var desk = new Avalonia.Controls.Window { Content = row, SizeToContent = Avalonia.Controls.SizeToContent.WidthAndHeight, Background = Avalonia.Media.Brushes.SteelBlue };
+    desk.Show(); Dispatcher.UIThread.RunJobs();
+    desk.CaptureRenderedFrame()?.Save(Path.Combine(outDir, "05n-now-playing.png"));
+    desk.Close();
+
+    // Where it goes: its usual corner, where it was dragged, back inside when dropped half off, and home when that screen is gone.
+    MyRGB.App.Services.Widgets.WidgetPlace.Area[] areas =
+        [new(new(0, 0, 1920, 1080), new(0, 0, 1920, 1032), 1, true), new(new(1920, 0, 3840, 2160), new(1920, 0, 3840, 2088), 1.5, false)];
+    PixelPoint? At(int? x, int y = 0) => MyRGB.App.Services.Widgets.WidgetPlace.Find(areas, x is { } left ? new(left, y) : null, new Size(248, 320));
+    bool placed = At(null) == new PixelPoint(1608, 64) && At(300, 200) == new PixelPoint(300, 200) && At(-100, 900) == new PixelPoint(0, 712)
+        && At(5500, 100) == new PixelPoint(5388, 100) && At(9000, 100) == new PixelPoint(1608, 64);
+    Console.WriteLine($"widget places: {(placed ? "ok" : "FAILED")} {At(null)} {At(-100, 900)} {At(5500, 100)} {At(9000, 100)}");
 }
 vm.Wallpapers.SetSourceCommand.Execute("Free"); Dispatcher.UIThread.RunJobs(); Shoot("05i-wallpapers-free"); vm.Wallpapers.SetSourceCommand.Execute("Lights");
 vm.Wallpapers.On = true; vm.Wallpapers.SetSourceCommand.Execute("Preset"); Thread.Sleep(200); Dispatcher.UIThread.RunJobs(); Shoot("05c-wallpapers-preset");

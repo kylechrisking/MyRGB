@@ -48,6 +48,35 @@ internal static class DesktopLayer
         return worker;
     }
 
+    /// <summary>
+    /// Keep a small window of ours just above the desktop icons, under every other window, without giving it
+    /// the keyboard or a place in Alt+Tab. Does nothing when it's already there, so it's cheap to call often.
+    /// </summary>
+    public static void KeepAboveIcons(IntPtr window)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        long ex = GetWindowLongPtrW(window, GwlExStyle);
+        long wanted = (ex | WsExNoActivate | WsExToolWindow) & ~WsExAppWindow;
+        if (ex != wanted) SetWindowLongPtrW(window, GwlExStyle, (IntPtr)wanted);
+
+        // The window holding the icons: Progman, or a WorkerW once the wallpaper has its own layer (up to 23H2).
+        var icons = FindWindowW("Progman", null);
+        if (icons == IntPtr.Zero || FindWindowExW(icons, IntPtr.Zero, "SHELLDLL_DefView", null) == IntPtr.Zero)
+        {
+            icons = IntPtr.Zero;
+            EnumWindows((top, _) =>
+            {
+                if (FindWindowExW(top, IntPtr.Zero, "SHELLDLL_DefView", null) != IntPtr.Zero) icons = top;
+                return icons == IntPtr.Zero;
+            }, IntPtr.Zero);
+        }
+        if (icons == IntPtr.Zero) return; // Explorer is restarting
+        var above = GetWindow(icons, GwHwndPrev);
+        if (above == window) return;
+        // "Insert after" the window right above the icons puts ours between the two.
+        SetWindowPos(window, above, 0, 0, 0, 0, SwpNoActivate | SwpNoMove | SwpNoSize);
+    }
+
     /// <summary>Whether <paramref name="window"/> is still inside <paramref name="parent"/>; false once Explorer restarted.</summary>
     public static bool StillAttached(IntPtr window, IntPtr parent) => IsWindow(parent) && GetParent(window) == parent;
 
@@ -108,7 +137,10 @@ internal static class DesktopLayer
     private const int SmXVirtualScreen = 76, SmYVirtualScreen = 77;
     private const uint SmtoNormal = 0;
     private const uint SwpNoActivate = 0x0010, SwpShowWindow = 0x0040, SwpNoZOrder = 0x0004;
-    private const int GwlStyle = -16;
+    private const uint SwpNoSize = 0x0001, SwpNoMove = 0x0002;
+    private const int GwlStyle = -16, GwlExStyle = -20;
+    private const long WsExToolWindow = 0x80, WsExAppWindow = 0x40000, WsExNoActivate = 0x08000000;
+    private const uint GwHwndPrev = 3;
     private const long WsChild = 0x40000000, WsPopup = 0x80000000, WsCaption = 0x00C00000, WsThickFrame = 0x00040000;
     private const uint SpiGetDeskWallpaper = 0x0073, SpiSetDeskWallpaper = 0x0014;
 
@@ -135,6 +167,9 @@ internal static class DesktopLayer
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr GetParent(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetWindow(IntPtr hwnd, uint which);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
