@@ -8,7 +8,7 @@ using MyRGB.Providers.Network;
 namespace MyRGB.App.ViewModels;
 
 /// <summary>
-/// "Lights on your network" on the Devices page: WLED, Govee and Nanoleaf lights the user adds by address or finds with a
+/// "Lights on your network" on the Devices page: WLED, Govee, Nanoleaf and Hue lights the user adds by address or finds with a
 /// short look around the network. Nothing on the network is touched until a light is added here.
 /// </summary>
 public sealed partial class NetworkLightsViewModel : ObservableObject
@@ -39,7 +39,7 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
     private async Task Add()
     {
         var address = NewAddress.Trim();
-        if (address.Length == 0) { Note = "Type the light's address first. The WLED and Nanoleaf apps show it; for Govee, look in your router's list of devices."; return; }
+        if (address.Length == 0) { Note = "Type the light's address first. The WLED, Nanoleaf and Hue apps show it; for Govee, look in your router's list of devices."; return; }
         IsBusy = true;
         Note = $"Asking {address}…";
         try
@@ -47,7 +47,7 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
             var light = await LightFinder.CheckAsync(address);
             if (light is null)
             {
-                Note = $"Nothing at {address} answered like a WLED, Govee or Nanoleaf light. Check the address, that this PC is on the same network, and for Govee that LAN Control is on in the Govee Home app.";
+                Note = $"Nothing at {address} answered like a WLED, Govee, Nanoleaf or Hue light. Check the address, that this PC is on the same network, and for Govee that LAN Control is on in the Govee Home app.";
                 return;
             }
             NewAddress = "";
@@ -73,7 +73,7 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
             foreach (var f in found.Where(f => !Lights.Any(l => SameLight(l.Light.Address, f.Address))))
                 Found.Add(new FoundLightRow(f, this));
             OnPropertyChanged(nameof(HasFound));
-            Note = Found.Any(f => f.Light.NeedsPairing) ? PairingHint
+            Note = Found.FirstOrDefault(f => f.Light.NeedsPairing) is { } pair ? PairingHint(pair.Light.Kind)
                 : found.Count == 0
                 ? "No lights answered. Govee lights only answer once LAN Control is on in the Govee Home app. If you know a light's address, type it in and press Add."
                 : Found.Count == 0 ? "Found only lights you've already added." : "";
@@ -88,14 +88,15 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
         }
     }
 
-    private const string PairingHint =
-        "To pair a Nanoleaf, hold its power button for 5 to 7 seconds until the lights flash, then press Pair within 30 seconds.";
+    private static string PairingHint(NetworkLightKind kind) => kind == NetworkLightKind.Hue
+        ? "To pair a Hue bridge, press the round button on top of the bridge, then press Pair within 30 seconds."
+        : "To pair a Nanoleaf, hold its power button for 5 to 7 seconds until the lights flash, then press Pair within 30 seconds.";
 
     private void OfferPairing(FoundLight light)
     {
         if (!Found.Any(f => SameLight(f.Light.Address, light.Address))) Found.Add(new FoundLightRow(light, this));
         OnPropertyChanged(nameof(HasFound));
-        Note = PairingHint;
+        Note = PairingHint(light.Kind);
     }
 
     internal async Task Pair(FoundLightRow row)
@@ -105,7 +106,9 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
         try
         {
             if (await LightFinder.PairAsync(row.Light) is { } paired) AddLight(paired);
-            else Note = $"{row.Name} didn't let MyRGB in. Hold its power button for 5 to 7 seconds until the lights flash, then press Pair again within 30 seconds.";
+            else Note = $"{row.Name} didn't let MyRGB in. " + (row.Light.Kind == NetworkLightKind.Hue
+                ? "Press the round button on top of the bridge, then press Pair again within 30 seconds."
+                : "Hold its power button for 5 to 7 seconds until the lights flash, then press Pair again within 30 seconds.");
         }
         catch (Exception ex)
         {
@@ -153,6 +156,7 @@ public sealed partial class NetworkLightsViewModel : ObservableObject
         light.Kind switch
         {
             NetworkLightKind.Govee => "one color for the whole light",
+            NetworkLightKind.Hue => light.NeedsPairing ? "needs pairing" : light.LedCount == 1 ? "1 light" : $"{light.LedCount} lights",
             NetworkLightKind.Nanoleaf => light.NeedsPairing ? "needs pairing" : light.LedCount == 1 ? "1 panel" : $"{light.LedCount} panels",
             _ => light.LedCount == 1 ? "1 LED" : $"{light.LedCount} LEDs",
         };

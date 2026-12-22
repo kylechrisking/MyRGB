@@ -7,14 +7,14 @@ namespace MyRGB.Providers.Network;
 /// <summary>A light that answered, ready to add.</summary>
 public sealed record FoundLight(NetworkLightKind Kind, string Address, string Name, int LedCount, string? Token = null)
 {
-    /// <summary>A Nanoleaf has to be paired (power button held) before MyRGB may use it.</summary>
-    public bool NeedsPairing => Kind == NetworkLightKind.Nanoleaf && Token is null;
+    /// <summary>A Nanoleaf or Hue bridge has to be paired (a button pressed on it) before MyRGB may use it.</summary>
+    public bool NeedsPairing => Kind is NetworkLightKind.Nanoleaf or NetworkLightKind.Hue && Token is null;
 
     public NetworkLight ToSetting() => new(Kind, Address, Name, Token);
 }
 
 /// <summary>
-/// Finds and checks lights on the home network (WLED, Govee and Nanoleaf). Only runs when the user asks ("Find lights" or "Add"),
+/// Finds and checks lights on the home network (WLED, Govee, Nanoleaf and Philips Hue). Only runs when the user asks ("Find lights" or "Add"),
 /// never in the background.
 /// </summary>
 public static class LightFinder
@@ -34,6 +34,8 @@ public static class LightFinder
         var govee = IPAddress.TryParse(address, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork
             ? CheckGoveeAsync(ip, ct) : Task.FromResult<FoundLight?>(null);
         var nanoleaf = NanoleafApi.IsNanoleafAsync(address, ct);
+        var hue = HueApi.ReadBridgeAsync(address, ct);
+        if (await hue is { } bridge) return new FoundLight(NetworkLightKind.Hue, address, bridge.Name, 0);
         if (await wled is { } info) return new FoundLight(NetworkLightKind.Wled, address, info.Name, info.LedCount);
         if (await nanoleaf) return new FoundLight(NetworkLightKind.Nanoleaf, address, "Nanoleaf", 0);
         return await govee;
@@ -45,6 +47,12 @@ public static class LightFinder
     /// </summary>
     public static async Task<FoundLight?> PairAsync(FoundLight light, CancellationToken ct = default)
     {
+        if (light.Kind == NetworkLightKind.Hue)
+        {
+            if (await HueApi.PairAsync(light.Address, ct) is not { } key) return null;
+            var lights = await HueApi.ReadLightsAsync(light.Address, key, ct);
+            return light with { Token = key, LedCount = lights?.Count ?? 0 };
+        }
         if (light.Kind != NetworkLightKind.Nanoleaf) return light;
         if (await NanoleafApi.PairAsync(light.Address, ct) is not { } token) return null;
         var info = await NanoleafApi.ReadInfoAsync(light.Address, token, ct);
@@ -108,10 +116,10 @@ public static class LightFinder
         }
     }
 
-    /// <summary>WLED and Nanoleaf announce themselves over mDNS: ask for both, then check each address that answers.</summary>
+    /// <summary>WLED, Nanoleaf and Hue bridges announce themselves over mDNS: ask for each, then check every address that answers.</summary>
     private static async Task<IReadOnlyList<FoundLight>> FindMdnsAsync(TimeSpan listenFor, CancellationToken ct)
     {
-        byte[][] queries = [MdnsQuery("_wled._tcp.local"), MdnsQuery("_nanoleafapi._tcp.local")];
+        byte[][] queries = [MdnsQuery("_wled._tcp.local"), MdnsQuery("_nanoleafapi._tcp.local"), MdnsQuery("_hue._tcp.local")];
         var answered = new Dictionary<IPAddress, NetworkLightKind>();
         var sockets = new List<UdpClient>();
         try
@@ -159,6 +167,8 @@ public static class LightFinder
         {
             NetworkLightKind.Wled => await ReadWledInfoAsync(a.Key.ToString(), ct) is { } info
                 ? new FoundLight(NetworkLightKind.Wled, a.Key.ToString(), info.Name, info.LedCount) : null,
+            NetworkLightKind.Hue => await HueApi.ReadBridgeAsync(a.Key.ToString(), ct) is { } bridge
+                ? new FoundLight(NetworkLightKind.Hue, a.Key.ToString(), bridge.Name, 0) : null,
             _ => await NanoleafApi.IsNanoleafAsync(a.Key.ToString(), ct)
                 ? new FoundLight(NetworkLightKind.Nanoleaf, a.Key.ToString(), "Nanoleaf", 0) : null,
         }));
@@ -201,6 +211,7 @@ public static class LightFinder
         if (packet.Length <= 12 || (packet[2] & 0x80) == 0) return null;
         if (packet.IndexOf("\u0005_wled"u8) >= 0) return NetworkLightKind.Wled;
         if (packet.IndexOf("\u000c_nanoleafapi"u8) >= 0) return NetworkLightKind.Nanoleaf;
+        if (packet.IndexOf("\u0004_hue"u8) >= 0) return NetworkLightKind.Hue;
         return null;
     }
 }

@@ -134,3 +134,52 @@ public class NanoleafTests
         Assert.Equal(new byte[] { 0, 3, 0, 11, 1, 2, 3, 0, 0, 1, 0, 22, 4, 5, 6, 0, 0, 1 }, buf[..18]);
     }
 }
+
+public class HueTests
+{
+    [Fact]
+    public void Reads_the_bridge_and_a_pairing_answer()
+    {
+        var b = HueApi.ParseBridge("""{"name":"Hue Bridge","bridgeid":"001788FFFE23BFC2","modelid":"BSB002","apiversion":"1.65.0"}""");
+        Assert.Equal("001788FFFE23BFC2", b?.BridgeId);
+        Assert.Null(HueApi.ParseBridge("""{"name":"router"}"""));
+        Assert.Equal("abc123", HueApi.ParsePairing("""[{"success":{"username":"abc123"}}]"""));
+        Assert.Null(HueApi.ParsePairing("""[{"error":{"type":101,"address":"","description":"link button not pressed"}}]"""));
+    }
+
+    [Fact]
+    public void Lists_lights_that_dim_and_skips_plugs()
+    {
+        var lights = HueApi.ParseLights("""
+            {"2":{"type":"Dimmable light","name":"Hall","uniqueid":"00:17:88:01:00:aa:bb:cc-0b","state":{"on":false,"bri":120}},
+             "1":{"type":"Extended color light","name":"Desk","uniqueid":"00:17:88:01:00:11:22:33-0b","state":{"on":true,"bri":254,"xy":[0.3,0.3],"colormode":"xy"}},
+             "3":{"type":"On/Off plug-in unit","name":"Plug","state":{"on":true}}}
+            """)!;
+        Assert.Equal(new[] { "Desk", "Hall" }, lights.Select(l => l.Name));
+        Assert.True(lights[0].HasColor);
+        Assert.False(lights[1].HasColor);
+        Assert.Null(HueApi.ParseLights("""[{"error":{"type":1,"description":"unauthorized user"}}]"""));
+    }
+
+    [Fact]
+    public void Turns_colors_into_hue_states()
+    {
+        Assert.Equal("""{"on":false,"transitiontime":1}""", HueApi.StateFor(Rgb.Black, true, true).ToJsonString());
+        var red = HueApi.StateFor(new Rgb(255, 0, 0), true, false);
+        Assert.True(red["on"]!.GetValue<bool>());
+        Assert.Equal(254, red["bri"]!.GetValue<int>());
+        Assert.Equal(0.7006, red["xy"]![0]!.GetValue<double>(), 3);
+        Assert.Equal(0.2993, red["xy"]![1]!.GetValue<double>(), 3);
+        var dim = HueApi.StateFor(new Rgb(0, 0, 128), false, true);
+        Assert.Null(dim["on"]); // already on: leave it out
+        Assert.Null(dim["xy"]); // no color in this bulb
+        Assert.Equal(127, dim["bri"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public void Puts_a_light_back_as_it_was()
+    {
+        var before = System.Text.Json.Nodes.JsonNode.Parse("""{"on":true,"bri":80,"ct":366,"xy":[0.4,0.4],"colormode":"ct","reachable":true}""")!.AsObject();
+        Assert.Equal("""{"on":true,"bri":80,"ct":366,"transitiontime":4}""", HueApi.RestoreFrom(before).ToJsonString());
+    }
+}

@@ -7,7 +7,7 @@ using MyRGB.Core.Devices;
 namespace MyRGB.Providers.Network;
 
 /// <summary>
-/// Lights on the home network that the user added on the Devices page: WLED, Govee and Nanoleaf. With none added it does
+/// Lights on the home network that the user added on the Devices page: WLED, Govee, Nanoleaf and Philips Hue. With none added it does
 /// nothing at all, not even a network scan.
 /// </summary>
 public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
@@ -20,7 +20,7 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
     private readonly Func<IReadOnlyList<NetworkLight>> _lights;
     private readonly ILogger _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<string, IRgbDevice> _online = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Connection> _online = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DateTime> _offlineSince = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _retry;
     private bool _forceCheck;
@@ -69,7 +69,7 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             var wanted = lights.Select(l => l.Address.Trim()).ToList();
 
             // Forget lights the user removed.
-            var removed = new List<IRgbDevice>();
+            var removed = new List<Connection>();
             lock (_online)
             {
                 foreach (var gone in _online.Keys.Except(wanted, StringComparer.OrdinalIgnoreCase).ToList())
@@ -79,7 +79,7 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
                 }
             }
             // Outside the lock: a Nanoleaf puts its own effect back over the network, which takes a moment.
-            foreach (var d in removed) (d as IDisposable)?.Dispose();
+            foreach (var c in removed) c.Owner?.Dispose();
             foreach (var gone in _offlineSince.Keys.Except(wanted, StringComparer.OrdinalIgnoreCase).ToList())
                 _offlineSince.Remove(gone);
 
@@ -100,8 +100,12 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             await Task.WhenAll(toCheck.Select(l => ConnectAsync(l, ct)));
 
             List<IRgbDevice> devices;
-            lock (_online) devices = wanted.Where(_online.ContainsKey).Select(a => (IRgbDevice)_online[a]).ToList();
-            int offline = wanted.Count - devices.Count;
+            int offline;
+            lock (_online)
+            {
+                devices = wanted.Where(_online.ContainsKey).SelectMany(a => _online[a].Devices).ToList();
+                offline = wanted.Count(a => !_online.ContainsKey(a));
+            }
             SetStatus(devices.Count > 0 || offline == 0 ? ProviderStatus.Connected : ProviderStatus.Error,
                 (devices.Count == 1 ? "found 1 light" : $"found {devices.Count} lights") + (offline == 0 ? "" : $", {offline} not answering"));
             if (offline > 0) ScheduleRetry();
@@ -116,14 +120,15 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
     private async Task ConnectAsync(NetworkLight light, CancellationToken ct)
     {
         string address = light.Address.Trim();
-        IRgbDevice? device = null;
+        Connection? device = null;
         try
         {
             device = light.Kind switch
             {
-                NetworkLightKind.Wled => await ConnectWledAsync(address, ct),
-                NetworkLightKind.Govee => await ConnectGoveeAsync(address, light.Name, ct),
-                NetworkLightKind.Nanoleaf when light.Token is { } token => await ConnectNanoleafAsync(address, token, ct),
+                NetworkLightKind.Wled => Single(await ConnectWledAsync(address, ct)),
+                NetworkLightKind.Govee => Single(await ConnectGoveeAsync(address, light.Name, ct)),
+                NetworkLightKind.Nanoleaf when light.Token is { } token => Single(await ConnectNanoleafAsync(address, token, ct)),
+                NetworkLightKind.Hue when light.Token is { } key => await ConnectHueAsync(address, key, ct),
                 _ => null,
             };
         }
@@ -143,6 +148,22 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
             _offlineSince.Remove(address);
             _online[address] = device;
         }
+    }
+
+    /// <summary>What one added light brought: its devices (a Hue bridge brings several) and what to dispose when it goes.</summary>
+    private sealed record Connection(IReadOnlyList<IRgbDevice> Devices, IDisposable? Owner);
+
+    private static Connection? Single(IRgbDevice? device) => device is null ? null : new([device], device as IDisposable);
+
+    private async Task<Connection?> ConnectHueAsync(string address, string key, CancellationToken ct)
+    {
+        var info = await HueApi.ReadBridgeAsync(address, ct);
+        var lights = info is null ? null : await HueApi.ReadLightsAsync(address, key, ct);
+        if (info is null || lights is null) return null;
+        var bridge = new HueBridge(address, key, info, lights, _log);
+        _log.LogInformation("Hue bridge {Name} at {Address}: {Count} lights ({Color} with color)",
+            info.Name, address, lights.Count, lights.Count(l => l.HasColor));
+        return new Connection(bridge.Lights, bridge);
     }
 
     private async Task<IRgbDevice?> ConnectWledAsync(string address, CancellationToken ct)
@@ -188,6 +209,7 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
                 NetworkLightKind.Wled => await LightFinder.ReadWledInfoAsync(light.Address.Trim(), ct) is not null,
                 NetworkLightKind.Govee => await ResolveAsync(light.Address.Trim(), ct) is { } ip && await GoveeLan.AnswersAsync(ip, ct),
                 NetworkLightKind.Nanoleaf => light.Token is { } token && await NanoleafApi.ReadInfoAsync(light.Address.Trim(), token, ct) is not null,
+                NetworkLightKind.Hue => light.Token is { } key && await HueApi.ReadLightsAsync(light.Address.Trim(), key, ct) is not null,
                 _ => false,
             };
         }
@@ -245,7 +267,7 @@ public sealed class NetworkLightsProvider : IDeviceProvider, IHardwareRescan
     public ValueTask DisposeAsync()
     {
         _retry?.Cancel();
-        foreach (var d in _online.Values) (d as IDisposable)?.Dispose();
+        foreach (var c in _online.Values) c.Owner?.Dispose();
         _online.Clear();
         SetStatus(ProviderStatus.Stopped, null);
         return ValueTask.CompletedTask;
