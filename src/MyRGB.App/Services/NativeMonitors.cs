@@ -121,8 +121,16 @@ public sealed class NativeMonitors : IMonitorControl
         }
     }
 
+    /// <summary>Windows' device name for a display (\\.\DISPLAY1), from its HMONITOR; null if it can't say.</summary>
+    internal static string? DeviceName(IntPtr hMonitor)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var info = new MonitorInfoEx { Size = Marshal.SizeOf<MonitorInfoEx>() };
+        return GetMonitorInfoW(hMonitor, ref info) && info.Device is { Length: > 0 } device ? device : null;
+    }
+
     /// <summary>EDID names by GDI device name (\\.\DISPLAY1 → "DELL S3222DGM").</summary>
-    private static Dictionary<string, string> FriendlyNames()
+    internal static Dictionary<string, string> FriendlyNames()
     {
         var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         const uint QdcOnlyActivePaths = 2;

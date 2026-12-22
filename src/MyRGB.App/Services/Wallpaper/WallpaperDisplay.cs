@@ -12,7 +12,8 @@ namespace MyRGB.App.Services.Wallpaper;
 
 /// <summary>
 /// Shows <see cref="WallpaperRenderer"/>'s frames on the desktop: one borderless window per screen, put
-/// behind the desktop icons. Each window draws its own part of the shared grid, scaled up smoothly.
+/// behind the desktop icons. Each window draws what its screen's <see cref="ScreenGroup"/> shows: its part
+/// of an effect's grid (scaled up smoothly), a picture or video filling it, or a web page.
 /// Every second it checks that Explorer still holds the windows (it drops them when it restarts) and
 /// whether a game or full-screen app hides each screen, so nothing is drawn that nobody can see.
 /// </summary>
@@ -23,7 +24,7 @@ public sealed class WallpaperDisplay : IDisposable
     private readonly ILogger _log;
     private readonly List<WallpaperWindow> _windows = [];
     private readonly DispatcherTimer _watch;
-    private WriteableBitmap? _bitmap;
+    private readonly Dictionary<ScreenGroup, GroupImage> _images = [];
     private int _posted;
 
     public WallpaperDisplay(WallpaperRenderer renderer, Func<IReadOnlyList<Screen>> screens, ILogger log)
@@ -42,26 +43,27 @@ public sealed class WallpaperDisplay : IDisposable
     /// <summary>True while windows are up on the desktop.</summary>
     public bool Showing => _windows.Count > 0;
 
-    /// <summary>Raised when <see cref="Showing"/> or the reason it isn't changes.</summary>
+    /// <summary>Raised when <see cref="Showing"/>, the reason it isn't, or the list of screens changes.</summary>
     public event Action? StatusChanged;
 
     /// <summary>Why the wallpaper couldn't be put on the desktop, if it couldn't.</summary>
     public string? Problem { get; private set; }
 
+    /// <summary>Today's screens, left to right, whether or not the wallpaper is on.</summary>
+    public IReadOnlyList<WallpaperScreen> Screens { get; private set; } = [];
+
     /// <summary>Open or close the windows to match the settings, and lay them out on today's screens.</summary>
     public void Update()
     {
         Close();
-        if (!_renderer.On) { _watch.Stop(); StatusChanged?.Invoke(); return; }
+        Screens = Describe(_screens());
+        _renderer.SetScreens(Screens);
+        if (!_renderer.On || Screens.Count == 0) { _watch.Stop(); StatusChanged?.Invoke(); return; }
 
-        var screens = _screens();
-        if (screens.Count == 0) return;
-        var all = screens.Select(s => s.Bounds).Aggregate((a, b) => a.Union(b));
-        _renderer.SetCanvas(all);
         Problem = null;
-        foreach (var screen in screens)
+        foreach (var screen in Screens)
         {
-            var window = new WallpaperWindow(this, screen.Bounds, all);
+            var window = new WallpaperWindow(this, screen.Key, screen.Bounds);
             window.Open();
             if (window.DesktopParent is null)
             {
@@ -75,7 +77,8 @@ public sealed class WallpaperDisplay : IDisposable
         }
         if (_windows.Count > 0)
         {
-            _log.LogInformation("Wallpaper showing on {Count} screen(s), source {Source}", _windows.Count, _renderer.Source);
+            _log.LogInformation("Wallpaper showing on {Count} screen(s): {Screens}", _windows.Count,
+                string.Join("; ", Screens.Select(s => $"{s.Key} {_renderer.ChoiceFor(s.Key).Source}")));
             DesktopGuard.Showing();
             _watch.Start();
             ShowContent();
@@ -84,17 +87,35 @@ public sealed class WallpaperDisplay : IDisposable
     }
 
     /// <summary>
-    /// Put what the renderer says is showing into the open windows: a web page where there's one,
-    /// and a fresh draw for everything else. Runs when the source changes or the playlist moves on.
+    /// Each screen with a key that stays the same between runs (Windows' device name, \\.\DISPLAY2) and a
+    /// name for people: numbered left to right, with the monitor's own name when Windows knows it.
+    /// </summary>
+    private static List<WallpaperScreen> Describe(IReadOnlyList<Screen> screens)
+    {
+        var friendly = OperatingSystem.IsWindows() ? NativeMonitors.FriendlyNames() : new Dictionary<string, string>();
+        var list = new List<WallpaperScreen>();
+        int n = 0;
+        foreach (var s in screens.OrderBy(s => s.Bounds.X).ThenBy(s => s.Bounds.Y))
+        {
+            n++;
+            string key = s.TryGetPlatformHandle()?.Handle is { } h && NativeMonitors.DeviceName(h) is { } device ? device : $"{s.Bounds.X},{s.Bounds.Y}";
+            string name = friendly.TryGetValue(key, out var f) && f.Length > 0 ? $"Screen {n} ({f})" : $"Screen {n}";
+            list.Add(new WallpaperScreen(key, name, s.Bounds, s.IsPrimary));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Put what each screen's group shows into its window: a web page where there's one, and a fresh
+    /// draw for everything else. Runs when a source changes, a playlist moves on, or screens regroup.
     /// </summary>
     private void ShowContent()
     {
-        var shown = _renderer.Shown;
-        string? page = _renderer.On && shown.Kind == WallpaperSource.Web ? shown.Item : null;
         if (_webFailed) { _webFailed = false; Problem = null; StatusChanged?.Invoke(); } // a new page gets a fresh try
         foreach (var w in _windows)
         {
-            w.ShowPage(page);
+            var shown = _renderer.GroupFor(w.Key)?.Shown;
+            w.ShowPage(_renderer.On && shown?.Kind == WallpaperSource.Web ? shown.Item : null);
             w.Redraw();
         }
     }
@@ -111,19 +132,19 @@ public sealed class WallpaperDisplay : IDisposable
         StatusChanged?.Invoke();
     }
 
-    internal IImage? Image => _renderer.Shown.Kind switch
+    /// <summary>The image a screen draws and the group it belongs to; no image for a page (it draws itself) or an empty playlist.</summary>
+    internal (IImage? Image, ScreenGroup? Group) ImageFor(string key)
     {
-        WallpaperSource.Picture => _renderer.Picture,
-        WallpaperSource.Video => _videoBitmap,
-        WallpaperSource.Web or WallpaperSource.Playlist => null, // the page draws itself; an empty playlist is black
-        _ => _bitmap,
-    };
-
-    /// <summary>Pictures, videos and pages fill each screen whole; effects span all the screens as one canvas.</summary>
-    internal bool FillsScreen => _renderer.Shown.Kind is WallpaperSource.Picture or WallpaperSource.Video or WallpaperSource.Web;
-
-    private WriteableBitmap? _videoBitmap;
-    private int _videoShown = -1;
+        if (_renderer.GroupFor(key) is not { } group) return (null, null);
+        _images.TryGetValue(group, out var image);
+        return (group.Shown.Kind switch
+        {
+            WallpaperSource.Picture => group.Picture,
+            WallpaperSource.Video => image?.Video,
+            WallpaperSource.Web or WallpaperSource.Playlist => null,
+            _ => image?.Grid,
+        }, group);
+    }
 
     private void OnFrame()
     {
@@ -132,63 +153,27 @@ public sealed class WallpaperDisplay : IDisposable
         Dispatcher.UIThread.Post(() =>
         {
             Interlocked.Exchange(ref _posted, 0);
-            if (_windows.Count == 0 || _windows.TrueForAll(w => w.Hidden)) return;
-            if (_renderer.Shown.Kind == WallpaperSource.Video)
+            var groups = _renderer.Groups;
+            // Groups that are gone let go of their bitmaps.
+            foreach (var gone in _images.Keys.Where(g => !groups.Contains(g)).ToList())
             {
-                if (!CopyVideo()) return;
+                _images[gone].Dispose();
+                _images.Remove(gone);
             }
-            else if (_renderer.Latest is { } frame) Copy(frame);
-            else return;
+            if (_windows.Count == 0 || _windows.TrueForAll(w => w.Hidden)) return;
+            foreach (var group in groups)
+            {
+                if (!_images.TryGetValue(group, out var image)) _images[group] = image = new GroupImage();
+                if (group.Shown.Kind == WallpaperSource.Video) image.CopyVideo(group);
+                else if (group.Latest is { } frame) image.CopyGrid(frame);
+            }
             foreach (var w in _windows) w.Redraw();
         }, DispatcherPriority.Render);
     }
 
-    /// <summary>Copy the decoder's newest frame into the bitmap the screens draw; false if there's nothing new.</summary>
-    private bool CopyVideo()
-    {
-        int number = _renderer.VideoFrameNumber;
-        var size = _renderer.VideoSize;
-        if (number == _videoShown || size.Width <= 0) return false;
-        _videoShown = number;
-        if (_videoBitmap is null || _videoBitmap.PixelSize != size)
-        {
-            _videoBitmap?.Dispose();
-            _videoBitmap = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-        }
-        using var target = _videoBitmap.Lock();
-        _renderer.CopyVideoFrame(bgra =>
-        {
-            int rowBytes = size.Width * 4;
-            if (bgra.Length < rowBytes * size.Height) return; // a frame of the previous video
-            if (target.RowBytes == rowBytes) Marshal.Copy(bgra, 0, target.Address, rowBytes * size.Height);
-            else for (int y = 0; y < size.Height; y++) Marshal.Copy(bgra, y * rowBytes, target.Address + y * target.RowBytes, rowBytes);
-        });
-        return true;
-    }
-
-    private void Copy(WallpaperFrame frame)
-    {
-        if (_bitmap is null || _bitmap.PixelSize.Width != frame.Width || _bitmap.PixelSize.Height != frame.Height)
-        {
-            _bitmap?.Dispose();
-            _bitmap = new WriteableBitmap(new PixelSize(frame.Width, frame.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
-        }
-        using var buffer = _bitmap.Lock();
-        var row = new int[frame.Width];
-        for (int y = 0; y < frame.Height; y++)
-        {
-            for (int x = 0; x < frame.Width; x++)
-            {
-                var c = frame.Pixels[y * frame.Width + x];
-                row[x] = unchecked((int)(0xFF000000u | (uint)c.R << 16 | (uint)c.G << 8 | c.B));
-            }
-            Marshal.Copy(row, 0, buffer.Address + y * buffer.RowBytes, frame.Width);
-        }
-    }
-
     private void Watch()
     {
-        bool allHidden = true;
+        var hidden = new List<string>();
         foreach (var w in _windows)
         {
             if (!w.StillAttached)
@@ -199,24 +184,27 @@ public sealed class WallpaperDisplay : IDisposable
             }
             w.Hidden = DesktopLayer.CoveredByFullScreen(w.Area.X, w.Area.Y, w.Area.Width, w.Area.Height);
             w.Web?.SetVisible(!w.Hidden);
-            allHidden &= w.Hidden;
+            if (w.Hidden) hidden.Add(w.Key);
         }
-        _renderer.Hidden = allHidden;
+        _renderer.SetHidden(hidden);
         CaptureWebForLights();
     }
 
     /// <summary>
-    /// While a web page shows and lights follow the wallpaper, take a small copy of the page about
+    /// While web pages show and lights follow the wallpaper, take a small copy of each page about
     /// once a second for them. Guess: once a second is cheap enough and quick enough; untested.
     /// </summary>
     private async void CaptureWebForLights()
     {
         if (_capturing || !_renderer.ShowsWeb || !WallpaperFeed.Wanted(TimeSpan.FromSeconds(5))) return;
-        if (_windows.FirstOrDefault(w => w.Web is not null && !w.Hidden)?.Web is not { } web) return;
         _capturing = true;
         try
         {
-            if (await web.CaptureAsync(64) is { } frame && _renderer.ShowsWeb) WallpaperFeed.Publish(frame);
+            foreach (var group in _renderer.Groups.Where(g => g.ShowsWeb))
+            {
+                if (_windows.FirstOrDefault(w => w.Web is not null && !w.Hidden && group.Screens.Contains(w.Key))?.Web is not { } web) continue;
+                if (await web.CaptureAsync(64) is { } frame) group.SetWebThumb(frame);
+            }
         }
         catch (Exception ex)
         {
@@ -230,7 +218,7 @@ public sealed class WallpaperDisplay : IDisposable
         if (_windows.Count == 0) return;
         foreach (var w in _windows) w.CloseNow();
         _windows.Clear();
-        _renderer.Hidden = false;
+        _renderer.SetHidden([]);
         DesktopLayer.RepaintWallpaper();
         DesktopGuard.Clear();
     }
@@ -240,23 +228,78 @@ public sealed class WallpaperDisplay : IDisposable
         _watch.Stop();
         _renderer.FrameReady -= OnFrame;
         Close();
-        _bitmap?.Dispose();
-        _videoBitmap?.Dispose();
+        foreach (var image in _images.Values) image.Dispose();
+        _images.Clear();
+    }
+
+    /// <summary>The bitmaps one group's screens draw from, on the UI thread.</summary>
+    private sealed class GroupImage : IDisposable
+    {
+        public WriteableBitmap? Grid { get; private set; }
+        public WriteableBitmap? Video { get; private set; }
+        private int _videoShown = -1;
+
+        /// <summary>Copy the decoder's newest frame into the bitmap the screens draw; nothing if there's nothing new.</summary>
+        public void CopyVideo(ScreenGroup group)
+        {
+            int number = group.VideoFrameNumber;
+            var size = group.VideoSize;
+            if (number == _videoShown || size.Width <= 0) return;
+            _videoShown = number;
+            if (Video is null || Video.PixelSize != size)
+            {
+                Video?.Dispose();
+                Video = new WriteableBitmap(size, new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            }
+            using var target = Video.Lock();
+            group.CopyVideoFrame(bgra =>
+            {
+                int rowBytes = size.Width * 4;
+                if (bgra.Length < rowBytes * size.Height) return; // a frame of the previous video
+                if (target.RowBytes == rowBytes) Marshal.Copy(bgra, 0, target.Address, rowBytes * size.Height);
+                else for (int y = 0; y < size.Height; y++) Marshal.Copy(bgra, y * rowBytes, target.Address + y * target.RowBytes, rowBytes);
+            });
+        }
+
+        public void CopyGrid(WallpaperFrame frame)
+        {
+            if (Grid is null || Grid.PixelSize.Width != frame.Width || Grid.PixelSize.Height != frame.Height)
+            {
+                Grid?.Dispose();
+                Grid = new WriteableBitmap(new PixelSize(frame.Width, frame.Height), new Vector(96, 96), PixelFormat.Bgra8888, AlphaFormat.Opaque);
+            }
+            using var buffer = Grid.Lock();
+            var row = new int[frame.Width];
+            for (int y = 0; y < frame.Height; y++)
+            {
+                for (int x = 0; x < frame.Width; x++)
+                {
+                    var c = frame.Pixels[y * frame.Width + x];
+                    row[x] = unchecked((int)(0xFF000000u | (uint)c.R << 16 | (uint)c.G << 8 | c.B));
+                }
+                Marshal.Copy(row, 0, buffer.Address + y * buffer.RowBytes, frame.Width);
+            }
+        }
+
+        public void Dispose()
+        {
+            Grid?.Dispose();
+            Video?.Dispose();
+        }
     }
 
     /// <summary>One screen's wallpaper window.</summary>
     internal sealed class WallpaperWindow : Window
     {
         private readonly WallpaperDisplay _display;
-        private readonly PixelRect _all;
         private readonly Surface _surface;
         private IntPtr _handle;
 
-        public WallpaperWindow(WallpaperDisplay display, PixelRect area, PixelRect all)
+        public WallpaperWindow(WallpaperDisplay display, string key, PixelRect area)
         {
             _display = display;
+            Key = key;
             Area = area;
-            _all = all;
             WindowDecorations = Avalonia.Controls.WindowDecorations.None;
             ShowInTaskbar = false;
             ShowActivated = false;
@@ -271,6 +314,7 @@ public sealed class WallpaperDisplay : IDisposable
             Content = _surface = new Surface(this);
         }
 
+        public string Key { get; }
         public PixelRect Area { get; }
         public IntPtr? DesktopParent { get; private set; }
 
@@ -325,10 +369,11 @@ public sealed class WallpaperDisplay : IDisposable
             {
                 var bounds = new Rect(Bounds.Size);
                 context.FillRectangle(Brushes.Black, bounds);
-                if (owner._display.Image is not { } image) return;
+                var (picture, group) = owner._display.ImageFor(owner.Key);
+                if (picture is not { } image || group is null) return;
                 var size = image.Size;
                 Rect source;
-                if (owner._display.FillsScreen)
+                if (WallpaperChoice.Fills(group.Shown.Kind))
                 {
                     // Fill the screen, cropping the picture or video evenly on its longer side.
                     double scale = Math.Max(bounds.Width / size.Width, bounds.Height / size.Height);
@@ -337,8 +382,8 @@ public sealed class WallpaperDisplay : IDisposable
                 }
                 else
                 {
-                    // This screen's share of the grid that spans all of them.
-                    var all = owner._all;
+                    // This screen's share of the grid that spans every screen showing the same effect.
+                    var all = group.Canvas;
                     double sx = size.Width / all.Width, sy = size.Height / all.Height;
                     source = new Rect((owner.Area.X - all.X) * sx, (owner.Area.Y - all.Y) * sy, owner.Area.Width * sx, owner.Area.Height * sy);
                 }

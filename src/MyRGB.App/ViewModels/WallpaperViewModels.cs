@@ -82,13 +82,39 @@ public sealed partial class FreeWallpaperViewModel(FreeWallpaper wallpaper, Wall
     }
 }
 
+/// <summary>One screen, or every screen, as a button above the wallpaper choices.</summary>
+public sealed partial class WallpaperScreenViewModel(string? key, string name, WallpapersViewModel owner) : ObservableObject
+{
+    /// <summary>Windows' device name for the screen; null for "every screen".</summary>
+    public string? Key => key;
+    public string Name => name;
+
+    [ObservableProperty] private bool _isSelected;
+
+    /// <summary>The screen shows a wallpaper of its own, not the one the others share.</summary>
+    [ObservableProperty] private bool _hasOwn;
+
+    [RelayCommand] private void Choose() => owner.ChooseScreen(Key);
+}
+
 /// <summary>
-/// The Wallpapers page: MyRGB's moving wallpaper behind the desktop icons, what it plays, and lights
-/// that take their colors from it.
+/// The Wallpapers page: MyRGB's moving wallpaper behind the desktop icons, what it plays (the same on
+/// every screen, or a screen its own), and lights that take their colors from it. The choices on the page
+/// edit the screen picked at the top: every screen without its own, or one screen with its own.
 /// </summary>
 public sealed partial class WallpapersViewModel : ObservableObject
 {
     private readonly AppHost _host;
+    private Func<IReadOnlyList<WallpaperScreen>> _screens = () => [];
+
+    /// <summary>The screen the choices edit; null for every screen without its own.</summary>
+    private string? _target;
+
+    /// <summary>True while the page's fields are filled from the settings, so nothing is written back.</summary>
+    private bool _loading;
+
+    /// <summary>The choice the page's fields were last filled from or wrote.</summary>
+    private WallpaperChoice? _loaded;
 
     public WallpapersViewModel(AppHost host)
     {
@@ -104,6 +130,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
         _playlistShuffle = host.Settings.WallpaperPlaylistShuffle;
         _playlistEvery = MinuteLabel(host.Settings.WallpaperPlaylistMinutes);
         Playlist = new(host.Settings.WallpaperPlaylist.Select(i => new PlaylistItemViewModel(i, this)));
+        _loaded = Current;
         host.Wallpaper.StatusChanged += () => Dispatcher.UIThread.Post(() =>
         {
             OnPropertyChanged(nameof(DecodingNote));
@@ -128,23 +155,166 @@ public sealed partial class WallpapersViewModel : ObservableObject
     private void Sync()
     {
         if (_on != _host.Settings.WallpaperOn) { _on = _host.Settings.WallpaperOn; OnPropertyChanged(nameof(On)); }
-        if (_source != _host.Settings.WallpaperSource)
-        {
-            _source = _host.Settings.WallpaperSource;
-            OnPropertyChanged(nameof(Source));
-            NotifyTabs();
-        }
-        if (_web != _host.Settings.WallpaperWeb) { _web = _host.Settings.WallpaperWeb; OnPropertyChanged(nameof(Web)); OnPropertyChanged(nameof(WebName)); }
-        foreach (var s in Scenes) s.IsSelected = s.Id == _host.Settings.WallpaperPresetId;
+        if (Current != _loaded) LoadTarget();
         MarkShowing();
-        if (_video != _host.Settings.WallpaperVideo) { _video = _host.Settings.WallpaperVideo; OnPropertyChanged(nameof(Video)); OnPropertyChanged(nameof(VideoName)); }
         RefreshFree();
         OnPropertyChanged(nameof(Status));
     }
 
     /// <summary>Follow the desktop windows once the app has made them.</summary>
-    public void Attach(WallpaperDisplay display) =>
-        display.StatusChanged += () => Dispatcher.UIThread.Post(() => OnPropertyChanged(nameof(Status)));
+    public void Attach(WallpaperDisplay display)
+    {
+        _screens = () => display.Screens;
+        display.StatusChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            RefreshScreens();
+            OnPropertyChanged(nameof(Status));
+        });
+        RefreshScreens();
+    }
+
+    /// <summary>For tools that draw the page with no desktop to put a wallpaper on: these screens instead.</summary>
+    public void UseScreens(IReadOnlyList<WallpaperScreen> screens)
+    {
+        _screens = () => screens;
+        _host.Wallpaper.SetScreens(screens);
+        RefreshScreens();
+    }
+
+    // ----- Screens -----
+
+    /// <summary>"Every screen", then each screen, while there's more than one.</summary>
+    public List<WallpaperScreenViewModel> Screens { get; private set; } = [];
+
+    public bool ManyScreens => Screens.Count > 2;
+
+    private string? OwnKey => _target is { } key && _host.Wallpaper.OwnOf(key) is not null ? key : null;
+
+    /// <summary>The picked screen shows the same as the others, so there's nothing of its own to edit.</summary>
+    public bool TargetFollows => _target is not null && OwnKey is null;
+
+    /// <summary>The choices are on show: every screen, or a screen with its own wallpaper.</summary>
+    public bool Editing => !TargetFollows;
+
+    public bool TargetIsScreen => OwnKey is not null;
+
+    public string TargetName => Screens.FirstOrDefault(s => s.Key == _target)?.Name ?? "This screen";
+
+    /// <summary>A line under the screen buttons on what the picked one does.</summary>
+    public string ScreenNote
+    {
+        get
+        {
+            if (_target is not null)
+                return TargetFollows
+                    ? $"{TargetName} shows the same as the other screens."
+                    : $"{TargetName} has its own wallpaper. What you pick below shows only there.";
+            var own = Screens.Where(s => s.HasOwn).Select(s => s.Name).ToList();
+            return own.Count == 0
+                ? "Every screen shows the same wallpaper. Pick a screen to give it its own."
+                : $"What you pick below shows on every screen except {Join(own)}, which {(own.Count == 1 ? "has its" : "have their")} own.";
+        }
+    }
+
+    internal void ChooseScreen(string? key)
+    {
+        _target = key;
+        LoadTarget();
+    }
+
+    /// <summary>Give the picked screen its own wallpaper, starting from what it shows now.</summary>
+    [RelayCommand]
+    private void GiveScreenItsOwn()
+    {
+        if (_target is not { } key || OwnKey is not null) return;
+        _host.Settings.WallpaperScreens = [.. _host.Settings.WallpaperScreens, ScreenWallpaper.From(key, _host.Wallpaper.MainChoice)];
+        Apply();
+        LoadTarget();
+    }
+
+    /// <summary>The picked screen goes back to showing what the others show.</summary>
+    [RelayCommand]
+    private void UseSameAsOthers()
+    {
+        if (_target is not { } key) return;
+        _host.Settings.WallpaperScreens = [.. _host.Settings.WallpaperScreens.Where(s => s.Screen != key)];
+        Apply();
+        LoadTarget();
+    }
+
+    private void RefreshScreens()
+    {
+        var screens = _screens();
+        if (_target is not null && screens.All(s => s.Key != _target)) _target = null; // unplugged
+        Screens = screens.Count < 2 ? [] :
+        [
+            new WallpaperScreenViewModel(null, "Every screen", this),
+            .. screens.Select(s => new WallpaperScreenViewModel(s.Key, s.Name, this)),
+        ];
+        OnPropertyChanged(nameof(Screens));
+        OnPropertyChanged(nameof(ManyScreens));
+        LoadTarget();
+    }
+
+    /// <summary>What the page's choices show and edit: the picked screen's own, or the one the screens share.</summary>
+    private WallpaperChoice Current => OwnKey is { } key ? _host.Wallpaper.ChoiceFor(key) : _host.Wallpaper.MainChoice;
+
+    /// <summary>Change what the picked screen (or every screen without its own) shows. Without
+    /// <paramref name="refresh"/> the wallpaper picks the change up on its own, and the screens don't blink.</summary>
+    private void Write(Func<WallpaperChoice, WallpaperChoice> change, bool refresh = true)
+    {
+        if (_loading) return;
+        var next = change(Current);
+        if (OwnKey is { } key)
+            _host.Settings.WallpaperScreens = [.. _host.Settings.WallpaperScreens.Select(s => s.Screen == key ? ScreenWallpaper.From(key, next) : s)];
+        else
+        {
+            var s = _host.Settings;
+            (s.WallpaperSource, s.WallpaperPresetId, s.WallpaperPicture, s.WallpaperVideo, s.WallpaperWeb) = (next.Source, next.PresetId, next.Picture, next.Video, next.Web);
+            if (!ReferenceEquals(next.Playlist, s.WallpaperPlaylist)) s.WallpaperPlaylist = [.. next.Playlist];
+            (s.WallpaperPlaylistMinutes, s.WallpaperPlaylistShuffle) = (next.PlaylistMinutes, next.PlaylistShuffle);
+        }
+        _loaded = Current;
+        if (refresh) Apply();
+        else _host.ScheduleSave();
+    }
+
+    /// <summary>Fill the page's choices from the picked screen's settings.</summary>
+    private void LoadTarget()
+    {
+        var c = Current;
+        _loading = true;
+        try
+        {
+            Source = c.Source;
+            Picture = c.Picture;
+            Video = c.Video;
+            Web = c.Web;
+            WebAddress = c.Web is { } w && WallpaperPlaylist.IsWebAddress(w) ? w : null;
+            PlaylistShuffle = c.PlaylistShuffle;
+            PlaylistEvery = MinuteLabel(c.PlaylistMinutes);
+            if (!Playlist.Select(p => p.Item).SequenceEqual(c.Playlist))
+            {
+                Playlist.Clear();
+                foreach (var item in c.Playlist) Playlist.Add(new PlaylistItemViewModel(item, this));
+            }
+            ShowFree = c.Source == WallpaperSource.Video && FreeFor(c.Video) is not null;
+        }
+        finally { _loading = false; }
+        _loaded = c;
+        foreach (var s in Scenes) s.IsSelected = s.Id == c.PresetId;
+        foreach (var s in Screens)
+        {
+            s.IsSelected = s.Key == _target;
+            s.HasOwn = s.Key is { } key && _host.Wallpaper.OwnOf(key) is not null;
+        }
+        NotifyTabs();
+        RefreshFree();
+        MarkShowing();
+        foreach (var name in new[] { nameof(PictureName), nameof(VideoName), nameof(WebName), nameof(PlaylistEmpty), nameof(TargetFollows), nameof(Editing),
+                     nameof(TargetIsScreen), nameof(TargetName), nameof(ScreenNote), nameof(Status), nameof(DecodingNote) })
+            OnPropertyChanged(name);
+    }
 
     public List<WallpaperSceneViewModel> Scenes { get; private set; } = [];
 
@@ -168,9 +338,8 @@ public sealed partial class WallpapersViewModel : ObservableObject
 
     partial void OnWebChanged(string? value)
     {
-        _host.Settings.WallpaperWeb = value;
         OnPropertyChanged(nameof(WebName));
-        Apply();
+        Write(c => c with { Web = value });
     }
 
     partial void OnWebAddressChanged(string? value) => WebAddressProblem = null;
@@ -213,8 +382,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
 
     partial void OnPlaylistShuffleChanged(bool value)
     {
-        _host.Settings.WallpaperPlaylistShuffle = value;
-        _host.ScheduleSave();
+        Write(c => c with { PlaylistShuffle = value }, refresh: false);
     }
 
     public IReadOnlyList<string> PlaylistChoices { get; } = WallpaperPlaylist.MinuteChoices.Select(MinuteLabel).ToList();
@@ -225,8 +393,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
     {
         int i = PlaylistChoices.ToList().IndexOf(value);
         if (i < 0) return;
-        _host.Settings.WallpaperPlaylistMinutes = WallpaperPlaylist.MinuteChoices[i];
-        _host.ScheduleSave();
+        Write(c => c with { PlaylistMinutes = WallpaperPlaylist.MinuteChoices[i] }, refresh: false);
     }
 
     private static string MinuteLabel(int minutes) => minutes switch
@@ -280,7 +447,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void NextInPlaylist() => _host.Wallpaper.NextItem();
+    private void NextInPlaylist() => _host.Wallpaper.NextItem(OwnKey);
 
     /// <summary>
     /// A new list each time: the wallpaper thread may be reading the old one. It picks the new list
@@ -288,14 +455,13 @@ public sealed partial class WallpapersViewModel : ObservableObject
     /// </summary>
     private void SavePlaylist()
     {
-        _host.Settings.WallpaperPlaylist = Playlist.Select(p => p.Item).ToList();
-        _host.ScheduleSave();
+        Write(c => c with { Playlist = Playlist.Select(p => p.Item).ToList() }, refresh: false);
         OnPropertyChanged(nameof(PlaylistEmpty));
     }
 
     private void MarkShowing()
     {
-        var shown = _host.Wallpaper.Shown.Item;
+        var shown = _host.Wallpaper.ShownFor(OwnKey).Item;
         foreach (var p in Playlist) p.IsShowing = Source == WallpaperSource.Playlist && p.Item == shown;
     }
 
@@ -375,7 +541,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
         get
         {
             var w = _host.Wallpaper;
-            if (!On || Source != WallpaperSource.Video || w.VideoSize.Width == 0)
+            if (!On || !w.PlayingVideo)
                 return VideoUseGpu ? "No video is playing right now. When one is, your graphics card will play it." : "No video is playing right now. When one is, your processor will play it.";
             if (w.PausedForBattery) return "Right now: the video is paused because your PC is running on battery. It plays again when you plug in.";
             if (w.VideoOnGpu) return "Right now: your graphics card is playing the video.";
@@ -402,23 +568,41 @@ public sealed partial class WallpapersViewModel : ObservableObject
                 : "MyRGB's wallpaper is off. Windows shows its own.";
             if (App.Wallpaper?.Problem is { } p) return p;
             if (_host.Wallpaper.Problem is { } q) return q;
-            int screens = App.Wallpaper is { Showing: true } ? Math.Max(1, CountScreens()) : 0;
-            string what = Source switch
-            {
-                WallpaperSource.Lights => $"whatever your lights play ({_host.Engine.ActivePreset?.Name ?? "nothing yet"})",
-                WallpaperSource.Picture => PictureName,
-                WallpaperSource.Video => VideoName,
-                WallpaperSource.Web => WebName,
-                WallpaperSource.Playlist => _host.Wallpaper.Shown.Item is { } item ? $"{WallpaperPlaylist.NameOf(item)} from your playlist" : "your playlist",
-                _ => Scenes.FirstOrDefault(s => s.IsSelected)?.Name ?? "a preset",
-            };
-            if (screens > 0 && Source == WallpaperSource.Video && _host.Wallpaper.PausedForBattery)
+            bool showing = App.Wallpaper is { Showing: true };
+            var w = _host.Wallpaper;
+            // Screens with their own wallpaper, then the rest sharing one.
+            var parts = _screens().GroupBy(s => w.OwnOf(s.Key) is null ? null : s.Key).ToList();
+            string what = parts.Count <= 1
+                ? Describe(parts.FirstOrDefault()?.Key)
+                : Join(parts.Select(g => $"{Describe(g.Key)} on {Join(g.Select(s => s.Name.Split(" (")[0]).ToList())}").ToList());
+            if (showing && w.PausedForBattery)
                 return $"Showing {what}, paused because your PC is running on battery. It plays again when you plug in, or turn off \"Pause on battery\" in Settings > Video wallpapers.";
-            return screens > 0 ? $"Showing {what} behind your desktop icons." : $"Set to show {what}.";
+            return showing ? $"Showing {what} behind your desktop icons." : $"Set to show {what}.";
         }
     }
 
-    private static int CountScreens() => (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow?.Screens.All.Count ?? 1;
+    /// <summary>What a screen with its own wallpaper (or the ones sharing one, null) shows, in a few words.</summary>
+    private string Describe(string? owner)
+    {
+        var c = owner is null ? _host.Wallpaper.MainChoice : _host.Wallpaper.ChoiceFor(owner);
+        return c.Source switch
+        {
+            WallpaperSource.Lights => $"whatever your lights play ({_host.Engine.ActivePreset?.Name ?? "nothing yet"})",
+            WallpaperSource.Picture => c.Picture is { } pic ? Path.GetFileName(pic) : "no picture yet",
+            WallpaperSource.Video => FreeFor(c.Video) is { } free ? free.Name : c.Video is { } v ? Path.GetFileName(v) : "no video yet",
+            WallpaperSource.Web => c.Web is { } web ? WallpaperPlaylist.NameOf(web) : "no page yet",
+            WallpaperSource.Playlist => _host.Wallpaper.ShownFor(owner).Item is { } item ? $"{WallpaperPlaylist.NameOf(item)} from {(owner is null ? "your" : "its")} playlist" : "a playlist",
+            _ => (c.PresetId is { } id ? _host.Presets.Find(id)?.Name : null) ?? "a preset",
+        };
+    }
+
+    private static string Join(IReadOnlyList<string> items) => items.Count switch
+    {
+        0 => "",
+        1 => items[0],
+        _ => string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1],
+    };
+
 
     partial void OnOnChanged(bool value)
     {
@@ -428,33 +612,29 @@ public sealed partial class WallpapersViewModel : ObservableObject
 
     partial void OnSourceChanged(WallpaperSource value)
     {
-        _host.Settings.WallpaperSource = value;
         NotifyTabs();
         RefreshFree();
-        Apply();
+        Write(c => c with { Source = value });
     }
 
     partial void OnVideoChanged(string? value)
     {
-        _host.Settings.WallpaperVideo = value;
         OnPropertyChanged(nameof(VideoName));
         RefreshFree();
-        Apply();
+        Write(c => c with { Video = value });
     }
 
     partial void OnPictureChanged(string? value)
     {
-        _host.Settings.WallpaperPicture = value;
         OnPropertyChanged(nameof(PictureName));
-        Apply();
+        Write(c => c with { Picture = value });
     }
 
     internal void ChooseScene(string id)
     {
-        _host.Settings.WallpaperPresetId = id;
         foreach (var s in Scenes) s.IsSelected = s.Id == id;
+        Write(c => c with { PresetId = id });
         if (Source != WallpaperSource.Preset) Source = WallpaperSource.Preset;
-        else Apply();
     }
 
     private void Apply()
@@ -469,7 +649,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
     {
         Scenes = _host.Presets.All
             .Where(p => p.EffectId != WallpaperFeed.EffectId && p.EffectId != MyRGB.Core.Screen.ScreenFeed.EffectId && p.Id != "lights-off")
-            .Select(p => new WallpaperSceneViewModel(p, _host.Effects.Find(p.EffectId), this) { IsSelected = p.Id == _host.Settings.WallpaperPresetId })
+            .Select(p => new WallpaperSceneViewModel(p, _host.Effects.Find(p.EffectId), this) { IsSelected = p.Id == Current.PresetId })
             .ToList();
         OnPropertyChanged(nameof(Scenes));
     }
