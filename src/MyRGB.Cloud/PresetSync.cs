@@ -60,6 +60,13 @@ public sealed class PresetSync
             LastFailure = ex;
             error = ex is CloudException ? ex.Message : CloudErrors.Unreachable(ex, "Your presets are safe here and will sync next time.");
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The note of what was synced last couldn't be read or written (a full disk, a file held open).
+            // Say so like any other failed sync, rather than throw where nobody is listening.
+            LastFailure = ex;
+            error = "Couldn't keep track of synced presets on this PC. Your presets are safe here and will sync next time.";
+        }
         finally
         {
             _gate.Release();

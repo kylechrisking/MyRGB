@@ -99,8 +99,10 @@ public sealed class SensorHub : IDisposable
         lock (_gate) return _tests.GetValueOrDefault(fanId) ?? _ended.GetValueOrDefault(fanId);
     }
 
+    /// <summary>The fans' settings; for a fan listed twice (say, in a settings file edited by hand) the last one counts.</summary>
     public void SetFanSettings(IEnumerable<FanSetting> settings) =>
-        _settings = settings.ToDictionary(s => s.FanId, StringComparer.OrdinalIgnoreCase);
+        _settings = settings.GroupBy(s => s.FanId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
 
     public void Start()
     {

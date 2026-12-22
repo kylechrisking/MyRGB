@@ -135,9 +135,19 @@ internal static class GoveeLan
         {
             if (_listener is not null) return;
             var udp = new UdpClient(AddressFamily.InterNetwork);
-            // Other Govee tools on this PC may hold 4002 too; share it rather than fail.
-            udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-            udp.Client.Bind(new IPEndPoint(IPAddress.Any, ReplyPort));
+            try
+            {
+                // Other Govee tools on this PC may hold 4002 too; share it rather than fail.
+                udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                udp.Client.Bind(new IPEndPoint(IPAddress.Any, ReplyPort));
+            }
+            catch
+            {
+                // A program holding the port for itself: close this socket, or each retry (once a minute while
+                // a light is missing) would leave another one open.
+                udp.Dispose();
+                throw;
+            }
             _listener = udp;
             _ = Task.Run(() => ReceiveLoop(udp));
         }

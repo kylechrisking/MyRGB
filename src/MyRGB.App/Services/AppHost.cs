@@ -172,8 +172,16 @@ public sealed class AppHost : IAsyncDisposable
         _ = Task.Delay(delay ?? TimeSpan.FromSeconds(5), cts.Token).ContinueWith(async t =>
         {
             if (t.IsCanceled) return;
-            if (await Sync.SyncAsync() is { } error)
-                _log.LogWarning("Preset sync: {Error}{Reason}", error, Sync.LastFailure is { } f && f is not MyRGB.Cloud.CloudException ? $" ({MyRGB.Cloud.CloudErrors.Reason(f)})" : "");
+            try
+            {
+                if (await Sync.SyncAsync() is { } error)
+                    _log.LogWarning("Preset sync: {Error}{Reason}", error, Sync.LastFailure is { } f && f is not MyRGB.Cloud.CloudException ? $" ({MyRGB.Cloud.CloudErrors.Reason(f)})" : "");
+            }
+            catch (Exception ex)
+            {
+                // Nothing awaits this task, so anything not caught here would vanish without a trace.
+                _log.LogError(ex, "Preset sync failed");
+            }
         }, TaskScheduler.Default);
     }
 
@@ -619,9 +627,10 @@ public sealed class AppHost : IAsyncDisposable
 
     private void StartGameListener()
     {
+        GameStateListener? listener = null;
         try
         {
-            var listener = new GameStateListener(GameToken, Settings.GamePort, Logs.CreateLogger<GameStateListener>());
+            listener = new GameStateListener(GameToken, Settings.GamePort, Logs.CreateLogger<GameStateListener>());
             listener.Start();
             GameListener = listener;
             _log.LogInformation("Listening for games on port {Port}", Settings.GamePort);
@@ -630,6 +639,8 @@ public sealed class AppHost : IAsyncDisposable
         {
             GameListenerError = ex.Message;
             _log.LogWarning(ex, "Game listener failed to start on port {Port}", Settings.GamePort);
+            // Let go of the listener that couldn't start, so trying again (or another program) gets a clean port.
+            if (listener is not null) _ = listener.DisposeAsync().AsTask();
         }
     }
 
