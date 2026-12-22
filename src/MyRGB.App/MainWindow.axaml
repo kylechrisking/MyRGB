@@ -695,10 +695,10 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:FreeWallpaperViewModel">
-                            <Button Classes="card" Classes.active="{Binding IsSelected}" Command="{Binding ChooseCommand}" Width="240"
+                            <Button Classes="card" Classes.active="{Binding IsSelected}" Command="{Binding ChooseCommand}" Width="240" Height="NaN" VerticalAlignment="Top" Margin="0,0,10,10"
                                     ToolTip.Tip="{Binding About}">
                               <StackPanel Spacing="6" Margin="8">
-                                <Border CornerRadius="{DynamicResource RadiusPreview}" ClipToBounds="True" Height="126" Background="{DynamicResource BaseBrush}">
+                                <Border CornerRadius="{DynamicResource RadiusControl}" ClipToBounds="True" Height="126" Background="{DynamicResource BaseBrush}">
                                   <Panel>
                                     <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
                                     <TextBlock Text="{Binding Name}" IsVisible="{Binding Thumbnail, Converter={x:Static ObjectConverters.IsNull}}"
