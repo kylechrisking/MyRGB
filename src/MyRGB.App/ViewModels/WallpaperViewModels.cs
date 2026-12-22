@@ -9,6 +9,7 @@ using MyRGB.App.Services.Wallpaper;
 using MyRGB.Core.Effects;
 using MyRGB.Core.Wallpaper;
 using MyRGB.Core.Presets;
+using System.Net.Http;
 
 namespace MyRGB.App.ViewModels;
 
@@ -46,6 +47,41 @@ public sealed partial class PlaylistItemViewModel(string item, WallpapersViewMod
     [RelayCommand] private void MoveUp() => owner.MoveInPlaylist(this, -1);
 }
 
+/// <summary>One of the free wallpapers, downloaded the first time it is picked.</summary>
+public sealed partial class FreeWallpaperViewModel(FreeWallpaper wallpaper, WallpapersViewModel owner) : ObservableObject
+{
+    public FreeWallpaper Wallpaper => wallpaper;
+    public string Name => wallpaper.Name;
+    public string About => wallpaper.About;
+
+    /// <summary>The small preview picture that ships with MyRGB, when there is one.</summary>
+    public Avalonia.Media.Imaging.Bitmap? Thumbnail { get; } = LoadThumbnail(wallpaper.Id);
+
+    [ObservableProperty] private bool _isSelected;
+    [ObservableProperty] private bool _isDownloaded;
+    [ObservableProperty] private bool _isDownloading;
+    [ObservableProperty] private double _progress;
+    [ObservableProperty] private string? _problem;
+
+    /// <summary>"About 24 MB to download", "Downloading, 40%", or "On your PC".</summary>
+    public string State => IsDownloading ? $"Downloading, {(int)(Progress * 100)}%"
+        : IsDownloaded ? "On your PC"
+        : $"{wallpaper.SizeText} to download";
+
+    partial void OnIsDownloadedChanged(bool value) => OnPropertyChanged(nameof(State));
+    partial void OnIsDownloadingChanged(bool value) => OnPropertyChanged(nameof(State));
+    partial void OnProgressChanged(double value) => OnPropertyChanged(nameof(State));
+
+    [RelayCommand] private Task Choose() => owner.ChooseFreeAsync(this);
+
+    private static Avalonia.Media.Imaging.Bitmap? LoadThumbnail(string id)
+    {
+        var uri = new Uri($"avares://MyRGB/Assets/FreeWallpapers/{id}.jpg");
+        try { return Avalonia.Platform.AssetLoader.Exists(uri) ? new Avalonia.Media.Imaging.Bitmap(Avalonia.Platform.AssetLoader.Open(uri)) : null; }
+        catch (Exception) { return null; }
+    }
+}
+
 /// <summary>
 /// The Wallpapers page: MyRGB's moving wallpaper behind the desktop icons, what it plays, and lights
 /// that take their colors from it.
@@ -74,6 +110,9 @@ public sealed partial class WallpapersViewModel : ObservableObject
             OnPropertyChanged(nameof(Status));
             MarkShowing();
         });
+        Free = FreeWallpapers.All.Select(w => new FreeWallpaperViewModel(w, this)).ToList();
+        RefreshFree();
+        _showFree = _source == WallpaperSource.Video && FreeFor(_video) is not null;
         RefreshScenes();
         host.Presets.Changed += (_, _) => Dispatcher.UIThread.Post(RefreshScenes);
         host.Lights.StateChanged += (_, _) => Dispatcher.UIThread.Post(() =>
@@ -93,16 +132,13 @@ public sealed partial class WallpapersViewModel : ObservableObject
         {
             _source = _host.Settings.WallpaperSource;
             OnPropertyChanged(nameof(Source));
-            OnPropertyChanged(nameof(FromLights));
-            OnPropertyChanged(nameof(FromPreset));
-            OnPropertyChanged(nameof(FromPicture));
-            OnPropertyChanged(nameof(FromVideo));
-            OnPropertyChanged(nameof(FromWeb));
-            OnPropertyChanged(nameof(FromPlaylist));
+            NotifyTabs();
         }
         if (_web != _host.Settings.WallpaperWeb) { _web = _host.Settings.WallpaperWeb; OnPropertyChanged(nameof(Web)); OnPropertyChanged(nameof(WebName)); }
         foreach (var s in Scenes) s.IsSelected = s.Id == _host.Settings.WallpaperPresetId;
         MarkShowing();
+        if (_video != _host.Settings.WallpaperVideo) { _video = _host.Settings.WallpaperVideo; OnPropertyChanged(nameof(Video)); OnPropertyChanged(nameof(VideoName)); }
+        RefreshFree();
         OnPropertyChanged(nameof(Status));
     }
 
@@ -116,12 +152,6 @@ public sealed partial class WallpapersViewModel : ObservableObject
     [ObservableProperty] private WallpaperSource _source;
     [ObservableProperty] private string? _picture;
 
-    public bool FromLights { get => Source == WallpaperSource.Lights; set { if (value) Source = WallpaperSource.Lights; } }
-    public bool FromPreset { get => Source == WallpaperSource.Preset; set { if (value) Source = WallpaperSource.Preset; } }
-    public bool FromPicture { get => Source == WallpaperSource.Picture; set { if (value) Source = WallpaperSource.Picture; } }
-    public bool FromVideo { get => Source == WallpaperSource.Video; set { if (value) Source = WallpaperSource.Video; } }
-    public bool FromWeb { get => Source == WallpaperSource.Web; set { if (value) Source = WallpaperSource.Web; } }
-    public bool FromPlaylist { get => Source == WallpaperSource.Playlist; set { if (value) Source = WallpaperSource.Playlist; } }
 
     // ----- A web page -----
 
@@ -280,11 +310,44 @@ public sealed partial class WallpapersViewModel : ObservableObject
         return paths.Count > 0 ? paths : null;
     }
 
+    /// <summary>The free wallpapers, in the order they are offered.</summary>
+    public List<FreeWallpaperViewModel> Free { get; }
+
+    /// <summary>The page shows the free wallpapers to pick from. Browsing them changes nothing on
+    /// the desktop until one is picked.</summary>
+    [ObservableProperty] private bool _showFree;
+
+    partial void OnShowFreeChanged(bool value) => NotifyTabs();
+
+    public bool FromFree => ShowFree;
+    public bool FromLights => !ShowFree && Source == WallpaperSource.Lights;
+    public bool FromPreset => !ShowFree && Source == WallpaperSource.Preset;
+    public bool FromPicture => !ShowFree && Source == WallpaperSource.Picture;
+    public bool FromVideo => !ShowFree && Source == WallpaperSource.Video;
+    public bool FromWeb => !ShowFree && Source == WallpaperSource.Web;
+    public bool FromPlaylist => !ShowFree && Source == WallpaperSource.Playlist;
+
+    /// <summary>Older settings can still be on a single preset; the button only shows for them.</summary>
+    public bool OfferPreset => Source == WallpaperSource.Preset;
+
+    private void NotifyTabs()
+    {
+        OnPropertyChanged(nameof(FromFree));
+        OnPropertyChanged(nameof(FromLights));
+        OnPropertyChanged(nameof(FromPreset));
+        OnPropertyChanged(nameof(FromPicture));
+        OnPropertyChanged(nameof(FromVideo));
+        OnPropertyChanged(nameof(FromWeb));
+        OnPropertyChanged(nameof(FromPlaylist));
+        OnPropertyChanged(nameof(OfferPreset));
+    }
+
     public string PictureName => Picture is { } p ? Path.GetFileName(p) : "No picture chosen";
 
     [ObservableProperty] private string? _video;
 
-    public string VideoName => Video is { } v ? Path.GetFileName(v) : "No video chosen";
+    public string VideoName => FreeFor(Video) is { } free ? free.Name
+        : Video is { } v ? Path.GetFileName(v) : "No video chosen";
 
     /// <summary>Settings: video wallpapers decoded by the graphics card.</summary>
     [ObservableProperty] private bool _videoUseGpu;
@@ -366,12 +429,8 @@ public sealed partial class WallpapersViewModel : ObservableObject
     partial void OnSourceChanged(WallpaperSource value)
     {
         _host.Settings.WallpaperSource = value;
-        OnPropertyChanged(nameof(FromLights));
-        OnPropertyChanged(nameof(FromPreset));
-        OnPropertyChanged(nameof(FromPicture));
-        OnPropertyChanged(nameof(FromVideo));
-        OnPropertyChanged(nameof(FromWeb));
-        OnPropertyChanged(nameof(FromPlaylist));
+        NotifyTabs();
+        RefreshFree();
         Apply();
     }
 
@@ -379,6 +438,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
     {
         _host.Settings.WallpaperVideo = value;
         OnPropertyChanged(nameof(VideoName));
+        RefreshFree();
         Apply();
     }
 
@@ -417,7 +477,66 @@ public sealed partial class WallpapersViewModel : ObservableObject
     [RelayCommand]
     private void SetSource(string? source)
     {
+        if (source == "Free") { ShowFree = true; return; }
+        ShowFree = false;
         if (Enum.TryParse<WallpaperSource>(source, out var s)) Source = s;
+    }
+
+    private static readonly HttpClient Http = CreateHttp();
+
+    private static HttpClient CreateHttp()
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("MyRGB");
+        return http;
+    }
+
+    /// <summary>The free wallpaper a video path belongs to, when it is one of them.</summary>
+    private static FreeWallpaper? FreeFor(string? video) =>
+        video is null ? null
+        : FreeWallpapers.All.FirstOrDefault(w => string.Equals(Path.GetFullPath(FreeWallpapers.PathIn(FreeWallpapers.DefaultFolder, w)), Path.GetFullPath(video), StringComparison.OrdinalIgnoreCase));
+
+    private void RefreshFree()
+    {
+        var playing = Source == WallpaperSource.Video ? FreeFor(Video) : null;
+        foreach (var f in Free)
+        {
+            if (!f.IsDownloading) f.IsDownloaded = FreeWallpapers.IsDownloaded(FreeWallpapers.DefaultFolder, f.Wallpaper);
+            f.IsSelected = playing?.Id == f.Wallpaper.Id;
+        }
+    }
+
+    /// <summary>Show a free wallpaper, downloading it first if it isn't on the PC yet.</summary>
+    internal async Task ChooseFreeAsync(FreeWallpaperViewModel item)
+    {
+        if (item.IsDownloading) return;
+        item.Problem = null;
+        string folder = FreeWallpapers.DefaultFolder;
+        string path;
+        if (FreeWallpapers.IsDownloaded(folder, item.Wallpaper)) path = FreeWallpapers.PathIn(folder, item.Wallpaper);
+        else
+        {
+            item.IsDownloading = true;
+            item.Progress = 0;
+            try
+            {
+                path = await FreeWallpapers.DownloadAsync(Http, item.Wallpaper, folder,
+                    new Progress<double>(p => item.Progress = p));
+                item.IsDownloaded = true;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                item.Problem = ex is InvalidDataException
+                    ? "The download came through damaged, so it wasn't used. Try again."
+                    : "Couldn't download it. Check your internet connection and try again.";
+                return;
+            }
+            finally { item.IsDownloading = false; }
+        }
+        ShowFree = true;
+        Video = path;
+        Source = WallpaperSource.Video;
+        RefreshFree();
     }
 
     [RelayCommand]
@@ -435,6 +554,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
             FileTypeFilter = [new FilePickerFileType("Videos") { Patterns = ["*.mp4", "*.m4v", "*.mov", "*.wmv", "*.avi", "*.webm", "*.mkv"] }],
         });
         if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
+        ShowFree = false;
         Video = path;
         Source = WallpaperSource.Video;
     }

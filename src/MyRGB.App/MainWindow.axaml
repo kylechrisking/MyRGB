@@ -721,19 +721,59 @@
                 <Border Classes="panel" Padding="18,16">
                   <StackPanel Spacing="12">
                     <TextBlock Classes="section" Text="What the wallpaper shows" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <WrapPanel ItemSpacing="8" LineSpacing="8">
+                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromFree}" Content="Free wallpapers" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Free"
+                              ToolTip.Tip="Moving wallpapers made by NASA scientists and artists, free to use" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromLights}" Content="Your lights" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Lights"
                               ToolTip.Tip="The wallpaper plays whatever preset your lights play, and changes with them" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromPreset}" Content="A preset" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Preset"
+                              IsVisible="{Binding Wallpapers.OfferPreset}"
                               ToolTip.Tip="The wallpaper plays one preset, whatever your lights do" />
-                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromPicture}" Content="A picture" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Picture"
+                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromPicture}" Content="Your picture" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Picture"
                               ToolTip.Tip="A still picture from a file" />
-                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromVideo}" Content="A video" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Video"
+                      <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromVideo}" Content="Your video" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Video"
                               ToolTip.Tip="A video file, looping, without sound" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromWeb}" Content="A web page" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Web"
                               ToolTip.Tip="A page from the internet, or one saved on this PC, without sound" />
                       <Button Classes="ghost" Classes.accent="{Binding Wallpapers.FromPlaylist}" Content="A playlist" Command="{Binding Wallpapers.SetSourceCommand}" CommandParameter="Playlist"
                               ToolTip.Tip="Pictures, videos and web pages in turn, a new one every few minutes" />
+                    </WrapPanel>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding Wallpapers.FromFree}">
+                      <TextBlock Classes="muted" TextWrapping="Wrap"
+                                 Text="Each one downloads the first time you pick it, then stays on your PC. They play on a loop, without sound." />
+                      <ItemsControl ItemsSource="{Binding Wallpapers.Free}">
+                        <ItemsControl.Styles>
+                          <Style Selector="Button.card.active">
+                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            <Setter Property="BorderThickness" Value="2" />
+                          </Style>
+                        </ItemsControl.Styles>
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:FreeWallpaperViewModel">
+                            <Button Classes="card" Classes.active="{Binding IsSelected}" Command="{Binding ChooseCommand}" Width="240"
+                                    ToolTip.Tip="{Binding About}">
+                              <StackPanel Spacing="6" Margin="8">
+                                <Border CornerRadius="{DynamicResource RadiusPreview}" ClipToBounds="True" Height="126" Background="{DynamicResource BaseBrush}">
+                                  <Panel>
+                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                                    <TextBlock Text="{Binding Name}" IsVisible="{Binding Thumbnail, Converter={x:Static ObjectConverters.IsNull}}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" />
+                                  </Panel>
+                                </Border>
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="4,3,4,0" />
+                                <TextBlock Classes="muted" Text="{Binding State}" Margin="4,0" />
+                                <ProgressBar Classes="meter" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding IsDownloading}" Height="6" Margin="4,0" />
+                                <TextBlock Classes="muted" Text="{Binding Problem}" TextWrapping="Wrap" Margin="4,0"
+                                           IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                              </StackPanel>
+                            </Button>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
                     </StackPanel>
 
                     <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Wallpapers.FromLights}"
