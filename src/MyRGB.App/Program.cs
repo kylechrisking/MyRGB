@@ -20,6 +20,18 @@ class Program
             return;
         }
 
+        // Started by Windows as the screensaver (MyRGB.scr): show it through the running MyRGB, or open MyRGB for "Settings".
+        if (string.Equals(Path.GetExtension(Environment.ProcessPath), ".scr", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Services.Wallpaper.Screensaver.RunAsScreensaver(args))
+            {
+                // Hand over to MyRGB.exe itself, so startup and updates never point at the .scr.
+                try { System.Diagnostics.Process.Start(Path.ChangeExtension(Environment.ProcessPath!, ".exe")); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException) { }
+            }
+            return;
+        }
+
         StartMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
         LogCrashes();
 

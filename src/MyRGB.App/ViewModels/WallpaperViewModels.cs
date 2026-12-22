@@ -119,6 +119,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
     public WallpapersViewModel(AppHost host)
     {
         _host = host;
+        Away = new AwayViewModel(host);
         _on = host.Settings.WallpaperOn;
         _source = host.Settings.WallpaperSource;
         _picture = host.Settings.WallpaperPicture;
@@ -317,6 +318,9 @@ public sealed partial class WallpapersViewModel : ObservableObject
     }
 
     public List<WallpaperSceneViewModel> Scenes { get; private set; } = [];
+
+    /// <summary>The wallpaper on the lock screen and as the screensaver.</summary>
+    public AwayViewModel Away { get; }
 
     [ObservableProperty] private bool _on;
     [ObservableProperty] private WallpaperSource _source;

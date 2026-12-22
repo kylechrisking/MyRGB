@@ -912,6 +912,44 @@
                             IsVisible="{Binding !Wallpapers.LightsMatch}" VerticalAlignment="Top" Margin="16,0,0,0" />
                   </Grid>
                 </Border>
+
+                <Border Classes="panel" Padding="18,16">
+                  <StackPanel Spacing="10">
+                    <TextBlock Classes="section" Text="When you're away" />
+
+                    <Grid ColumnDefinitions="*,Auto">
+                      <StackPanel Spacing="4">
+                        <TextBlock Classes="body" Text="Lock screen" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="Puts a still picture of your wallpaper on the Windows lock screen. Windows can't show anything moving there. This turns off Windows Spotlight. Turning it off here puts your old picture back." />
+                        <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Wallpapers.Away.LockScreenNote}" />
+                      </StackPanel>
+                      <ctl:Switch Grid.Column="1" IsChecked="{Binding Wallpapers.Away.LockScreenOn}" OnContent="On" OffContent="Off" VerticalAlignment="Top" Margin="16,0,0,0" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                      <StackPanel Spacing="4">
+                        <TextBlock Classes="body" Text="Screensaver" />
+                        <TextBlock Classes="muted" TextWrapping="Wrap"
+                                   Text="Your wallpaper fills every screen, moving, when you've been away for a while. Touch the mouse or keyboard to come back. MyRGB has to be running, and Windows won't start it while a video, game or call keeps the screen awake." />
+                      </StackPanel>
+                      <ctl:Switch Grid.Column="1" IsChecked="{Binding Wallpapers.Away.ScreensaverOn}" IsEnabled="{Binding Wallpapers.Away.ScreensaverAvailable}"
+                                  OnContent="On" OffContent="Off" VerticalAlignment="Top" Margin="16,0,0,0" />
+                    </Grid>
+                    <WrapPanel Orientation="Horizontal" IsVisible="{Binding Wallpapers.Away.ScreensaverOn}">
+                      <ComboBox ItemsSource="{Binding Wallpapers.Away.ScreensaverChoices}" SelectedItem="{Binding Wallpapers.Away.ScreensaverAfter}" MinWidth="170"
+                                VerticalAlignment="Center" Margin="0,0,16,6" />
+                      <ctl:Switch IsChecked="{Binding Wallpapers.Away.ScreensaverLock}" OnContent="Lock when it ends" OffContent="Lock when it ends"
+                                  VerticalAlignment="Center" Margin="0,0,16,6" />
+                      <ctl:Switch IsChecked="{Binding Wallpapers.Away.ScreensaverStillOnBattery}" OnContent="Still picture on battery" OffContent="Still picture on battery"
+                                  VerticalAlignment="Center" Margin="0,0,0,6" />
+                    </WrapPanel>
+                    <TextBlock Classes="body" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap" Text="{Binding Wallpapers.Away.ScreensaverProblem}"
+                               IsVisible="{Binding Wallpapers.Away.ScreensaverProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !Wallpapers.Away.ScreensaverAvailable}"
+                               Text="MyRGB's screensaver file is missing. Reinstalling MyRGB puts it back." />
+                  </StackPanel>
+                </Border>
               </StackPanel>
             </ScrollViewer>
           </DockPanel>

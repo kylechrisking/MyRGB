@@ -120,6 +120,15 @@ public sealed class WallpaperDisplay : IDisposable
         }
     }
 
+    /// <summary>True while the screensaver shows the wallpaper: frames keep coming even with the desktop covered.</summary>
+    internal bool Watched { get; set; }
+
+    /// <summary>Raised on the UI thread after new frames are copied in, for the screensaver.</summary>
+    internal event Action? Drawn;
+
+    /// <summary>The web page on this screen's desktop, while one shows.</summary>
+    internal WebWallpaper? PageFor(string key) => _windows.FirstOrDefault(w => w.Key == key)?.Web;
+
     private bool _webFailed;
     private bool _capturing;
 
@@ -160,18 +169,19 @@ public sealed class WallpaperDisplay : IDisposable
                 _images[gone].Dispose();
                 _images.Remove(gone);
             }
-            if (_windows.Count == 0 || _windows.TrueForAll(w => w.Hidden)) return;
+            if (_windows.Count == 0 || (!Watched && _windows.TrueForAll(w => w.Hidden))) return;
             // Only groups with something new are copied, and only their screens are drawn again: with a
             // different video on each screen, each screen redraws at its own video's pace, not at every video's.
             var fresh = new HashSet<ScreenGroup>();
             foreach (var group in groups)
             {
-                if (_windows.TrueForAll(w => w.Hidden || !group.Screens.Contains(w.Key))) continue; // nobody can see it
+                if (!Watched && _windows.TrueForAll(w => w.Hidden || !group.Screens.Contains(w.Key))) continue; // nobody can see it (the screensaver can)
                 if (!_images.TryGetValue(group, out var image)) _images[group] = image = new GroupImage();
                 if (image.Update(group)) fresh.Add(group);
             }
             foreach (var w in _windows)
                 if (_renderer.GroupFor(w.Key) is { } g && fresh.Contains(g)) w.Redraw();
+            if (fresh.Count > 0) Drawn?.Invoke();
         }, DispatcherPriority.Render);
     }
 
@@ -190,7 +200,7 @@ public sealed class WallpaperDisplay : IDisposable
             w.Web?.SetVisible(!w.Hidden);
             if (w.Hidden) hidden.Add(w.Key);
         }
-        _renderer.SetHidden(hidden);
+        _renderer.SetHidden(Watched ? [] : hidden);
         CaptureWebForLights();
     }
 

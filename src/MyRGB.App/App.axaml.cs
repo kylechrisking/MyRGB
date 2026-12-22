@@ -64,10 +64,17 @@ public partial class App : Application
                 _host.Logs.CreateLogger<Services.Wallpaper.WallpaperDisplay>());
             _window.Screens.Changed += (_, _) => Dispatcher.UIThread.Post(wallpaper.Update);
             vm.Wallpapers.Attach(wallpaper);
+            var lockScreen = new Services.Wallpaper.LockScreenSync(_host.Settings, _host.Wallpaper, wallpaper,
+                _host.DataDirectory, _host.Logs.CreateLogger<Services.Wallpaper.LockScreenSync>());
+            var screensaver = new Services.Wallpaper.Screensaver(_host.Settings, _host.Wallpaper, wallpaper,
+                _host.Logs.CreateLogger<Services.Wallpaper.Screensaver>());
+            vm.Wallpapers.Away.Attach(lockScreen);
 
             desktop.ShutdownRequested += (_, _) => _window.AllowClose = true;
             desktop.Exit += (_, _) =>
             {
+                screensaver.Dispose();
+                lockScreen.Dispose();
                 wallpaper.Dispose(); // hand the desktop back to Windows' own wallpaper
                 _host.Shutdown();
             };

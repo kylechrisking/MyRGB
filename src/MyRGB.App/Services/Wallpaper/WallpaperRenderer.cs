@@ -161,6 +161,9 @@ public sealed class WallpaperRenderer : IDisposable
     /// <summary>True while videos wait on their current frame because the PC runs on battery.</summary>
     public bool PausedForBattery { get; private set; }
 
+    /// <summary>True while the screensaver was asked to keep moving on battery: videos don't pause for it then.</summary>
+    public bool KeepMoving { get; set; }
+
     /// <summary>True while Windows says the PC runs on battery (checked every few seconds while a video wallpaper plays).</summary>
     public bool OnBattery { get; private set; }
 
@@ -345,7 +348,7 @@ public sealed class WallpaperRenderer : IDisposable
             if (battery != OnBattery) _log.LogInformation("The PC is now running on {Power}", battery ? "battery" : "mains power");
             OnBattery = battery;
         }
-        SetPaused(_settings.VideoPauseOnBattery && OnBattery);
+        SetPaused(_settings.VideoPauseOnBattery && OnBattery && !KeepMoving);
     }
 
     private void SetPaused(bool paused)

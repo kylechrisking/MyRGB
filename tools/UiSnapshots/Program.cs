@@ -335,6 +335,13 @@ Console.WriteLine($"your effects: {vm.Studio.EffectFolderStatus} | {vm.Studio.Ef
 Shoot("04e-effect-problem");
 vm.SelectedTab = MainViewModel.StudioTab; vm.ArrangingLayout = true; Shoot("05-layout"); vm.ArrangingLayout = false;
 vm.SelectedTab = MainViewModel.WallpapersTab; Shoot("05b-wallpapers");
+{
+    // The bottom of the Wallpapers page: lock screen and screensaver.
+    var scroller = window.GetVisualDescendants().OfType<Avalonia.Controls.ScrollViewer>().Where(v => v.IsEffectivelyVisible).MaxBy(v => v.Extent.Height);
+    scroller?.ScrollToEnd();
+    Shoot("05k-wallpapers-away");
+    scroller?.ScrollToHome();
+}
 vm.Wallpapers.SetSourceCommand.Execute("Free"); Dispatcher.UIThread.RunJobs(); Shoot("05i-wallpapers-free"); vm.Wallpapers.SetSourceCommand.Execute("Lights");
 vm.Wallpapers.On = true; vm.Wallpapers.SetSourceCommand.Execute("Preset"); Thread.Sleep(200); Dispatcher.UIThread.RunJobs(); Shoot("05c-wallpapers-preset");
 Console.WriteLine($"wallpaper: {vm.Wallpapers.Status} | frame {host.Wallpaper.Latest?.Width}x{host.Wallpaper.Latest?.Height} | scenes {vm.Wallpapers.Scenes.Count}");
