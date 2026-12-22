@@ -14,7 +14,8 @@ internal static class WallpaperStill
     /// Draw <paramref name="image"/> into <paramref name="bounds"/>. Pictures, videos and pages fill it, cropped
     /// evenly on the longer side; effects show this screen's (<paramref name="area"/>) share of the grid that spans <paramref name="all"/>.
     /// </summary>
-    public static void Paint(DrawingContext context, Rect bounds, IImage? image, bool fills, PixelRect area, PixelRect all)
+    public static void Paint(DrawingContext context, Rect bounds, IImage? image, bool fills, PixelRect area, PixelRect all,
+        BitmapInterpolationMode quality = BitmapInterpolationMode.HighQuality)
     {
         context.FillRectangle(Brushes.Black, bounds);
         if (image is null || all.Width <= 0 || all.Height <= 0) return;
@@ -32,7 +33,7 @@ internal static class WallpaperStill
             double sx = size.Width / all.Width, sy = size.Height / all.Height;
             source = new Rect((area.X - all.X) * sx, (area.Y - all.Y) * sy, area.Width * sx, area.Height * sy);
         }
-        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+        using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = quality }))
             context.DrawImage(image, source, bounds);
     }
 

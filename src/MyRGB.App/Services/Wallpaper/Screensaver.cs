@@ -244,7 +244,9 @@ public sealed class Screensaver : IDisposable
             {
                 var (image, group) = window._owner.ImageFor(window._key);
                 bool fills = group is null || WallpaperChoice.Fills(group.Shown.Kind);
-                WallpaperStill.Paint(context, new Rect(Bounds.Size), image, fills, window._area, group?.Canvas ?? window._area);
+                // Videos scale at medium quality, as on the desktop: high quality every frame costs too much.
+                var quality = group?.Shown.Kind == WallpaperSource.Video ? Avalonia.Media.Imaging.BitmapInterpolationMode.MediumQuality : Avalonia.Media.Imaging.BitmapInterpolationMode.HighQuality;
+                WallpaperStill.Paint(context, new Rect(Bounds.Size), image, fills, window._area, group?.Canvas ?? window._area, quality);
             }
         }
     }
