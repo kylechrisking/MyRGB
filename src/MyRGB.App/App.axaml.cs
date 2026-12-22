@@ -69,10 +69,15 @@ public partial class App : Application
             var screensaver = new Services.Wallpaper.Screensaver(_host.Settings, _host.Wallpaper, wallpaper,
                 _host.Logs.CreateLogger<Services.Wallpaper.Screensaver>());
             vm.Wallpapers.Away.Attach(lockScreen);
+            var nowPlaying = new Services.Widgets.NowPlayingWidget(_host.Settings, () => _window.Screens.All, _host.ScheduleSave,
+                _host.Logs.CreateLogger<Services.Widgets.NowPlayingWidget>());
+            _window.Screens.Changed += (_, _) => Dispatcher.UIThread.Post(nowPlaying.Place);
+            vm.Wallpapers.NowPlaying.Attach(nowPlaying);
 
             desktop.ShutdownRequested += (_, _) => _window.AllowClose = true;
             desktop.Exit += (_, _) =>
             {
+                nowPlaying.Dispose();
                 screensaver.Dispose();
                 lockScreen.Dispose();
                 wallpaper.Dispose(); // hand the desktop back to Windows' own wallpaper

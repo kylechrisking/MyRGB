@@ -914,6 +914,20 @@
                 </Border>
 
                 <Border Classes="panel" Padding="18,16">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="4">
+                      <TextBlock Classes="section" Text="Now playing" />
+                      <TextBlock Classes="muted" TextWrapping="Wrap"
+                                 Text="Shows the album cover, song and artist on your desktop while music plays, from Spotify and most other players and browsers. Point at it to pause or skip. Drag it where you want it." />
+                      <TextBlock Classes="body" TextWrapping="Wrap" Text="{Binding Wallpapers.NowPlaying.Note}" Margin="0,6,0,0" />
+                      <Button Classes="ghost" Content="Put it back in the corner" Command="{Binding Wallpapers.NowPlaying.ResetPlaceCommand}"
+                              IsVisible="{Binding Wallpapers.NowPlaying.Moved}" HorizontalAlignment="Left" Margin="0,6,0,0" />
+                    </StackPanel>
+                    <ctl:Switch Grid.Column="1" IsChecked="{Binding Wallpapers.NowPlaying.On}" OnContent="On" OffContent="Off" VerticalAlignment="Top" Margin="16,0,0,0" />
+                  </Grid>
+                </Border>
+
+                <Border Classes="panel" Padding="18,16">
                   <StackPanel Spacing="10">
                     <TextBlock Classes="section" Text="When you're away" />
 

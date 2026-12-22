@@ -120,6 +120,7 @@ public sealed partial class WallpapersViewModel : ObservableObject
     {
         _host = host;
         Away = new AwayViewModel(host);
+        NowPlaying = new NowPlayingViewModel(host);
         _on = host.Settings.WallpaperOn;
         _source = host.Settings.WallpaperSource;
         _picture = host.Settings.WallpaperPicture;
@@ -321,6 +322,9 @@ public sealed partial class WallpapersViewModel : ObservableObject
 
     /// <summary>The wallpaper on the lock screen and as the screensaver.</summary>
     public AwayViewModel Away { get; }
+
+    /// <summary>The now playing widget on the desktop.</summary>
+    public NowPlayingViewModel NowPlaying { get; }
 
     [ObservableProperty] private bool _on;
     [ObservableProperty] private WallpaperSource _source;

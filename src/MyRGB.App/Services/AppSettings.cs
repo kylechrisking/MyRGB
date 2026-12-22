@@ -171,6 +171,12 @@ public sealed class AppSettings
     /// <summary>The Windows screensaver settings from before MyRGB's was turned on, put back when it's turned off.</summary>
     public MyRGB.App.Services.Wallpaper.ScreensaverBefore? ScreensaverBefore { get; set; }
 
+    /// <summary>The now playing widget shows on the desktop while music plays. Off until turned on.</summary>
+    public bool NowPlayingOn { get; set; }
+
+    /// <summary>Where the user dragged the now playing widget to; null for its usual corner.</summary>
+    public MyRGB.App.Services.Widgets.WidgetPlace? NowPlayingPlace { get; set; }
+
     /// <summary>The look, by <see cref="ThemeManager"/> id. Notebook unless picked otherwise.</summary>
     public string Theme { get; set; } = ThemeManager.DefaultId;
 
