@@ -1110,18 +1110,18 @@
           <TabItem.Header>
             <StackPanel Orientation="Horizontal" Spacing="12">
               <PathIcon Data="{x:Static ctl:NavIcons.Monitoring}" />
-              <TextBlock Text="Monitoring" VerticalAlignment="Center" />
+              <TextBlock Text="{l:Tr nav.monitoring}" VerticalAlignment="Center" />
             </StackPanel>
           </TabItem.Header>
           <DockPanel>
             <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,20">
               <StackPanel Spacing="4">
-                <TextBlock Classes="h1" Text="Monitoring" />
+                <TextBlock Classes="h1" Text="{l:Tr nav.monitoring}" />
                 <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding MonitoringIntro}" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="16,0,0,0">
-                <Button Classes="ghost" Classes.accent="{Binding !ShowCooling}" Content="Readings" Command="{Binding SetShowCoolingCommand}" CommandParameter="False" />
-                <Button Classes="ghost" Classes.accent="{Binding ShowCooling}" Content="Cooling" Command="{Binding SetShowCoolingCommand}" CommandParameter="True" />
+                <Button Classes="ghost" Classes.accent="{Binding !ShowCooling}" Content="{l:Tr monitoring.readings}" Command="{Binding SetShowCoolingCommand}" CommandParameter="False" />
+                <Button Classes="ghost" Classes.accent="{Binding ShowCooling}" Content="{l:Tr monitoring.coolingTab}" Command="{Binding SetShowCoolingCommand}" CommandParameter="True" />
               </StackPanel>
             </Grid>
             <Panel>
@@ -1130,7 +1130,7 @@
             <ScrollViewer>
               <StackPanel Spacing="14" Margin="0,0,8,8">
                 <Border Classes="panel" IsVisible="{Binding !HasReadings}">
-                  <TextBlock Classes="body" Text="Reading your sensors…" />
+                  <TextBlock Classes="body" Text="{l:Tr monitoring.readingYourSensors}" />
                 </Border>
 
                 <ItemsControl ItemsSource="{Binding Cards}" IsVisible="{Binding HasReadings}">
@@ -1175,7 +1175,7 @@
                 <Grid ColumnDefinitions="*,14,*" IsVisible="{Binding HasReadings}" Margin="0,-14,14,0">
                   <Border Classes="panel">
                     <StackPanel Spacing="12">
-                      <TextBlock Classes="section" Text="CPU threads" />
+                      <TextBlock Classes="section" Text="{l:Tr monitoring.cpuThreads}" />
                       <ItemsControl ItemsSource="{Binding Threads}">
                         <ItemsControl.ItemsPanel>
                           <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
@@ -1191,7 +1191,7 @@
                   </Border>
                   <Border Grid.Column="2" Classes="panel">
                     <StackPanel Spacing="12">
-                      <TextBlock Classes="section" Text="Drives" />
+                      <TextBlock Classes="section" Text="{l:Tr monitoring.drives}" />
                       <ItemsControl ItemsSource="{Binding Drives}">
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="vm:DriveViewModel">
@@ -1213,10 +1213,10 @@
                   <StackPanel Spacing="10">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Spacing="2">
-                        <TextBlock Classes="section" Text="Every sensor" />
-                        <TextBlock Classes="muted" Text="The full list, straight from the hardware." />
+                        <TextBlock Classes="section" Text="{l:Tr monitoring.everySensor}" />
+                        <TextBlock Classes="muted" Text="{l:Tr monitoring.theFullListStraight}" />
                       </StackPanel>
-                      <ctl:Switch Grid.Column="1" IsChecked="{Binding ShowAll}" OnContent="Shown" OffContent="Hidden" />
+                      <ctl:Switch Grid.Column="1" IsChecked="{Binding ShowAll}" OnContent="{l:Tr monitoring.shown}" OffContent="{l:Tr monitoring.hidden}" />
                     </Grid>
                     <ItemsControl ItemsSource="{Binding AllSensors}" IsVisible="{Binding ShowAll}">
                       <ItemsControl.ItemTemplate>
@@ -1251,7 +1251,7 @@
                         <StackPanel Spacing="6">
                           <TextBlock Classes="kicker" Text="{Binding Label}" />
                           <TextBlock Text="{Binding Value}" FontSize="30" FontWeight="Bold" Foreground="{Binding Brush}" IsVisible="{Binding Available}" />
-                          <TextBlock Text="needs admin" FontSize="15" Foreground="{DynamicResource SubtleBrush}" IsVisible="{Binding !Available}" Margin="0,8,0,9" />
+                          <TextBlock Text="{l:Tr monitoring.needsAdmin}" FontSize="15" Foreground="{DynamicResource SubtleBrush}" IsVisible="{Binding !Available}" Margin="0,8,0,9" />
                           <ProgressBar Classes="meter" Minimum="0" Maximum="100" Value="{Binding Percent}" Height="5" Foreground="{Binding Brush}" />
                         </StackPanel>
                       </Border>
@@ -1261,23 +1261,23 @@
 
                 <Border Classes="panel" Margin="0,0,14,0" IsVisible="{Binding NeedsAdmin}">
                   <StackPanel Spacing="10">
-                    <TextBlock Classes="section" Text="Fan control needs administrator" />
+                    <TextBlock Classes="section" Text="{l:Tr monitoring.fanControlNeedsAdministrator}" />
                     <TextBlock Classes="body" IsVisible="{Binding !HelperConnected}"
-                               Text="Your CPU's temperature and the fans on your motherboard are only readable for programs running as administrator. One Windows permission prompt sets up a small helper that reads them for MyRGB, which carries on running normally without any." />
+                               Text="{l:Tr monitoring.yourCpuSTemperature}" />
                     <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !HelperConnected}">
-                      <Button Classes="accent" Content="Enable CPU temperatures and fans" Command="{Binding EnableHelperCommand}"
-                              ToolTip.Tip="Windows asks for permission once. MyRGB keeps running; temperatures appear within a few seconds." />
+                      <Button Classes="accent" Content="{l:Tr monitoring.enableCpuTemperaturesAnd}" Command="{Binding EnableHelperCommand}"
+                              ToolTip.Tip="{l:Tr monitoring.windowsAsksForPermission}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HelperConnected}">
                       <PathIcon Data="{x:Static ctl:NavIcons.Check}" Width="16" Height="16" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                       <TextBlock Classes="body" VerticalAlignment="Center" TextWrapping="Wrap"
-                                 Text="The helper is running: CPU temperatures and fan control are on. It starts with Windows, and uninstalling MyRGB removes it." />
-                      <Button Classes="link" Content="Turn off" Command="{Binding TurnOffHelperCommand}" VerticalAlignment="Center" />
+                                 Text="{l:Tr monitoring.theHelperIsRunning}" />
+                      <Button Classes="link" Content="{l:Tr monitoring.turnOff}" Command="{Binding TurnOffHelperCommand}" VerticalAlignment="Center" />
                     </StackPanel>
                     <StackPanel Spacing="10" IsVisible="{Binding HelperOutdated}">
                       <TextBlock Classes="body" TextWrapping="Wrap"
-                                 Text="This MyRGB needs a newer helper. One permission prompt updates it; your fan settings stay as they are. Ordinary MyRGB updates don't need this." />
-                      <Button Classes="ghost" Content="Update the helper" Command="{Binding EnableHelperCommand}" HorizontalAlignment="Left" />
+                                 Text="{l:Tr monitoring.thisMyrgbNeedsA}" />
+                      <Button Classes="ghost" Content="{l:Tr monitoring.updateTheHelper}" Command="{Binding EnableHelperCommand}" HorizontalAlignment="Left" />
                     </StackPanel>
                     <TextBlock Classes="muted" Text="{Binding AdminStatus}" TextWrapping="Wrap"
                                IsVisible="{Binding AdminStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
@@ -1286,11 +1286,11 @@
 
                 <Grid ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,0,14,10" IsVisible="{Binding HasFans}">
                   <TextBlock Classes="muted" Text="{Binding FanSummary}" VerticalAlignment="Center" />
-                  <Button Grid.Column="1" Classes="ghost" Content="New curve…" Command="{Binding Builder.OpenCommand}"
-                          ToolTip.Tip="Build a curve and it joins every fan's mode dropdown" Margin="0,0,10,0" />
-                  <Button Grid.Column="2" Classes="ghost" Content="All automatic" Command="{Binding AllAutomaticCommand}"
-                          ToolTip.Tip="Every fan back to its hardware default" Margin="0,0,10,0" />
-                  <ctl:Switch Grid.Column="3" IsChecked="{Binding GridView}" OnContent="Grid" OffContent="List" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="ghost" Content="{l:Tr monitoring.newCurve}" Command="{Binding Builder.OpenCommand}"
+                          ToolTip.Tip="{l:Tr monitoring.buildACurveAnd}" Margin="0,0,10,0" />
+                  <Button Grid.Column="2" Classes="ghost" Content="{l:Tr monitoring.allAutomatic}" Command="{Binding AllAutomaticCommand}"
+                          ToolTip.Tip="{l:Tr monitoring.everyFanBackTo}" Margin="0,0,10,0" />
+                  <ctl:Switch Grid.Column="3" IsChecked="{Binding GridView}" OnContent="{l:Tr monitoring.grid}" OffContent="{l:Tr monitoring.list}" VerticalAlignment="Center" />
                 </Grid>
 
                 <ItemsControl ItemsSource="{Binding Fans}" IsVisible="{Binding !GridView}">
@@ -1313,12 +1313,12 @@
 
                           <!-- One click from automatic to a working curve. -->
                           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsAuto}">
-                            <TextBlock Classes="muted" Text="Make it a curve:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <Button Classes="ghost" Content="Silent" Command="{Binding QuickCurveCommand}" CommandParameter="silent" />
-                            <Button Classes="ghost" Content="Quiet" Command="{Binding QuickCurveCommand}" CommandParameter="quiet" />
-                            <Button Classes="ghost" Content="Balanced" Command="{Binding QuickCurveCommand}" CommandParameter="balanced" />
-                            <Button Classes="ghost" Content="Performance" Command="{Binding QuickCurveCommand}" CommandParameter="performance" />
-                            <Button Classes="ghost" Content="Full speed" Command="{Binding QuickCurveCommand}" CommandParameter="full" />
+                            <TextBlock Classes="muted" Text="{l:Tr monitoring.makeItACurve}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <Button Classes="ghost" Content="{l:Tr monitoring.silent}" Command="{Binding QuickCurveCommand}" CommandParameter="silent" />
+                            <Button Classes="ghost" Content="{l:Tr monitoring.quiet}" Command="{Binding QuickCurveCommand}" CommandParameter="quiet" />
+                            <Button Classes="ghost" Content="{l:Tr monitoring.balanced}" Command="{Binding QuickCurveCommand}" CommandParameter="balanced" />
+                            <Button Classes="ghost" Content="{l:Tr monitoring.performance}" Command="{Binding QuickCurveCommand}" CommandParameter="performance" />
+                            <Button Classes="ghost" Content="{l:Tr monitoring.fullSpeed}" Command="{Binding QuickCurveCommand}" CommandParameter="full" />
                           </StackPanel>
 
                           <Grid ColumnDefinitions="*,60" IsVisible="{Binding IsFixed}">
@@ -1329,13 +1329,13 @@
 
                           <StackPanel Spacing="10" IsVisible="{Binding IsCurve}">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                              <TextBlock Text="Follows" VerticalAlignment="Center" />
+                              <TextBlock Text="{l:Tr monitoring.follows}" VerticalAlignment="Center" />
                               <ComboBox ItemsSource="{Binding Follow}" SelectedItem="{Binding Sensor}" MinWidth="220" />
                             </StackPanel>
                             <!-- A curve can watch several temperatures and follow the hottest. -->
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                              <TextBlock Classes="muted" Text="Also watch:" VerticalAlignment="Center" Margin="0,0,4,0"
-                                         ToolTip.Tip="The fan follows whichever of these is hottest at the moment." />
+                              <TextBlock Classes="muted" Text="{l:Tr monitoring.alsoWatch}" VerticalAlignment="Center" Margin="0,0,4,0"
+                                         ToolTip.Tip="{l:Tr monitoring.theFanFollowsWhichever}" />
                               <ItemsControl ItemsSource="{Binding AlsoWatch}">
                                 <ItemsControl.ItemsPanel>
                                   <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate>
@@ -1349,24 +1349,24 @@
                             </StackPanel>
                             <ctl:FanCurveChart Points="{Binding Points}" CurrentTemp="{Binding CurrentTemp}" Height="230" />
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                              <TextBlock Classes="muted" Text="Presets:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                              <Button Classes="ghost" Content="Silent" Command="{Binding SilentCommand}" />
-                              <Button Classes="ghost" Content="Quiet" Command="{Binding QuietCommand}" />
-                              <Button Classes="ghost" Content="Balanced" Command="{Binding BalancedCommand}" />
-                              <Button Classes="ghost" Content="Performance" Command="{Binding PerformanceCommand}" />
-                              <Button Classes="ghost" Content="Full speed" Command="{Binding FullSpeedCommand}" />
+                              <TextBlock Classes="muted" Text="{l:Tr monitoring.presets}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                              <Button Classes="ghost" Content="{l:Tr monitoring.silent}" Command="{Binding SilentCommand}" />
+                              <Button Classes="ghost" Content="{l:Tr monitoring.quiet}" Command="{Binding QuietCommand}" />
+                              <Button Classes="ghost" Content="{l:Tr monitoring.balanced}" Command="{Binding BalancedCommand}" />
+                              <Button Classes="ghost" Content="{l:Tr monitoring.performance}" Command="{Binding PerformanceCommand}" />
+                              <Button Classes="ghost" Content="{l:Tr monitoring.fullSpeed}" Command="{Binding FullSpeedCommand}" />
                             </StackPanel>
                           </StackPanel>
 
                           <!-- Copy another fan's speed, so a group of fans runs in step. -->
                           <StackPanel Spacing="10" IsVisible="{Binding IsMatch}">
-                            <TextBlock Classes="muted" Text="There's no other fan to copy yet." IsVisible="{Binding !HasOtherFans}" />
+                            <TextBlock Classes="muted" Text="{l:Tr monitoring.thereSNoOther}" IsVisible="{Binding !HasOtherFans}" />
                             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasOtherFans}">
-                              <TextBlock Text="Copies" VerticalAlignment="Center" />
+                              <TextBlock Text="{l:Tr monitoring.copies}" VerticalAlignment="Center" />
                               <ComboBox ItemsSource="{Binding OtherFans}" SelectedItem="{Binding MatchFan}" MinWidth="220" />
                             </StackPanel>
                             <Grid ColumnDefinitions="Auto,*,60" IsVisible="{Binding HasOtherFans}">
-                              <TextBlock Text="Faster or slower by" VerticalAlignment="Center" Margin="0,0,10,0" />
+                              <TextBlock Text="{l:Tr monitoring.fasterOrSlowerBy}" VerticalAlignment="Center" Margin="0,0,10,0" />
                               <Slider Grid.Column="1" Minimum="-30" Maximum="30" Value="{Binding MatchOffset}" TickFrequency="1" IsSnapToTickEnabled="True" />
                               <TextBlock Grid.Column="2" Text="{Binding MatchOffset, StringFormat='{}{0:+0;-0;0} %'}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                          FontFamily="{DynamicResource BrandMono}" />
@@ -1375,8 +1375,8 @@
 
                           <!-- Lowest speed: a fan asked for less than it can turn at just sits still and hums. -->
                           <Grid ColumnDefinitions="Auto,*,60" IsVisible="{Binding !IsAuto}">
-                            <TextBlock Text="Lowest speed" VerticalAlignment="Center" Margin="0,0,10,0"
-                                       ToolTip.Tip="MyRGB never runs it slower than this, except at 0 %. Testing the fan finds the right number." />
+                            <TextBlock Text="{l:Tr monitoring.lowestSpeed}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                       ToolTip.Tip="{l:Tr monitoring.myrgbNeverRunsIt}" />
                             <Slider Grid.Column="1" Minimum="0" Maximum="60" Value="{Binding MinSpinPercent}" TickFrequency="1" IsSnapToTickEnabled="True" />
                             <TextBlock Grid.Column="2" Text="{Binding MinSpinPercent, StringFormat='{}{0:0} %'}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                        FontFamily="{DynamicResource BrandMono}" />
@@ -1386,12 +1386,12 @@
                           <Grid ColumnDefinitions="*,Auto">
                             <StackPanel VerticalAlignment="Center" Spacing="2">
                               <TextBlock Classes="muted" Text="{Binding CalibrationText}" IsVisible="{Binding HasCalibration}" TextWrapping="Wrap" />
-                              <TextBlock Classes="muted" Text="Not tested yet. A test takes about two minutes; the fan speeds up and slows down, and may stop for a moment."
+                              <TextBlock Classes="muted" Text="{l:Tr monitoring.notTestedYetA}"
                                          IsVisible="{Binding !HasCalibration}" TextWrapping="Wrap" />
                               <TextBlock Classes="body" Text="{Binding TestStatus}" IsVisible="{Binding TestStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" TextWrapping="Wrap" />
                             </StackPanel>
-                            <Button Grid.Column="1" Classes="ghost" Content="Test this fan" Command="{Binding StartTestCommand}" IsVisible="{Binding !Testing}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                            <Button Grid.Column="1" Classes="ghost" Content="Stop test" Command="{Binding StopTestCommand}" IsVisible="{Binding Testing}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <Button Grid.Column="1" Classes="ghost" Content="{l:Tr monitoring.testThisFan}" Command="{Binding StartTestCommand}" IsVisible="{Binding !Testing}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                            <Button Grid.Column="1" Classes="ghost" Content="{l:Tr monitoring.stopTest}" Command="{Binding StopTestCommand}" IsVisible="{Binding Testing}" VerticalAlignment="Center" Margin="12,0,0,0" />
                           </Grid>
                         </StackPanel>
                       </Border>
@@ -1423,7 +1423,7 @@
                 </ItemsControl>
 
                 <Border Classes="panel" Margin="0,0,14,0" IsVisible="{Binding !HasFans}">
-                  <TextBlock Classes="body" Text="MyRGB hasn't found a fan it can control yet." />
+                  <TextBlock Classes="body" Text="{l:Tr monitoring.myrgbHasnTFound}" />
                 </Border>
 
               </StackPanel>
