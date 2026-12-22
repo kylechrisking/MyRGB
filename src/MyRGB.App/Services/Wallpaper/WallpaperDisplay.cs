@@ -170,14 +170,18 @@ public sealed class WallpaperDisplay : IDisposable
                 _images.Remove(gone);
             }
             if (_windows.Count == 0 || (!Watched && _windows.TrueForAll(w => w.Hidden))) return;
+            // Only groups with something new are copied, and only their screens are drawn again: with a
+            // different video on each screen, each screen redraws at its own video's pace, not at every video's.
+            var fresh = new HashSet<ScreenGroup>();
             foreach (var group in groups)
             {
+                if (!Watched && _windows.TrueForAll(w => w.Hidden || !group.Screens.Contains(w.Key))) continue; // nobody can see it (the screensaver can)
                 if (!_images.TryGetValue(group, out var image)) _images[group] = image = new GroupImage();
-                if (group.Shown.Kind == WallpaperSource.Video) image.CopyVideo(group);
-                else if (group.Latest is { } frame) image.CopyGrid(frame);
+                if (image.Update(group)) fresh.Add(group);
             }
-            foreach (var w in _windows) w.Redraw();
-            Drawn?.Invoke();
+            foreach (var w in _windows)
+                if (_renderer.GroupFor(w.Key) is { } g && fresh.Contains(g)) w.Redraw();
+            if (fresh.Count > 0) Drawn?.Invoke();
         }, DispatcherPriority.Render);
     }
 
@@ -248,13 +252,36 @@ public sealed class WallpaperDisplay : IDisposable
         public WriteableBitmap? Grid { get; private set; }
         public WriteableBitmap? Video { get; private set; }
         private int _videoShown = -1;
+        private WallpaperFrame? _gridShown;
+        private object? _otherShown;
 
-        /// <summary>Copy the decoder's newest frame into the bitmap the screens draw; nothing if there's nothing new.</summary>
-        public void CopyVideo(ScreenGroup group)
+        /// <summary>Bring the group's bitmap up to date. True when its screens have something new to draw.</summary>
+        public bool Update(ScreenGroup group)
+        {
+            switch (group.Shown.Kind)
+            {
+                case WallpaperSource.Video:
+                    return CopyVideo(group);
+                case WallpaperSource.Lights or WallpaperSource.Preset:
+                    if (group.Latest is not { } frame || ReferenceEquals(frame, _gridShown)) return false;
+                    _gridShown = frame;
+                    CopyGrid(frame);
+                    return true;
+                default:
+                    // A picture, page or empty playlist: draw again only when it changes.
+                    object marker = (object?)group.Picture ?? group.Shown;
+                    if (Equals(marker, _otherShown)) return false;
+                    _otherShown = marker;
+                    return true;
+            }
+        }
+
+        /// <summary>Copy the decoder's newest frame into the bitmap the screens draw; false if there's nothing new.</summary>
+        private bool CopyVideo(ScreenGroup group)
         {
             int number = group.VideoFrameNumber;
             var size = group.VideoSize;
-            if (number == _videoShown || size.Width <= 0) return;
+            if (number == _videoShown || size.Width <= 0) return false;
             _videoShown = number;
             if (Video is null || Video.PixelSize != size)
             {
@@ -269,9 +296,10 @@ public sealed class WallpaperDisplay : IDisposable
                 if (target.RowBytes == rowBytes) Marshal.Copy(bgra, 0, target.Address, rowBytes * size.Height);
                 else for (int y = 0; y < size.Height; y++) Marshal.Copy(bgra, y * rowBytes, target.Address + y * target.RowBytes, rowBytes);
             });
+            return true;
         }
 
-        public void CopyGrid(WallpaperFrame frame)
+        private void CopyGrid(WallpaperFrame frame)
         {
             if (Grid is null || Grid.PixelSize.Width != frame.Width || Grid.PixelSize.Height != frame.Height)
             {
@@ -397,7 +425,10 @@ public sealed class WallpaperDisplay : IDisposable
                     double sx = size.Width / all.Width, sy = size.Height / all.Height;
                     source = new Rect((owner.Area.X - all.X) * sx, (owner.Area.Y - all.Y) * sy, owner.Area.Width * sx, owner.Area.Height * sy);
                 }
-                using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = BitmapInterpolationMode.HighQuality }))
+                // The small effect grid needs the smoothest scaling to look soft; a video is near screen size already,
+                // and smooth (bilinear) scaling of every frame costs far less than the high-quality filter.
+                var quality = group.Shown.Kind == WallpaperSource.Video ? BitmapInterpolationMode.MediumQuality : BitmapInterpolationMode.HighQuality;
+                using (context.PushRenderOptions(new RenderOptions { BitmapInterpolationMode = quality }))
                     context.DrawImage(image, source, bounds);
             }
         }
