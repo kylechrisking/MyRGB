@@ -371,6 +371,23 @@ Console.WriteLine($"playlist: {host.Wallpaper.Shown} | {vm.Wallpapers.Status}");
 vm.Wallpapers.NextInPlaylistCommand.Execute(null); Thread.Sleep(700); Dispatcher.UIThread.RunJobs();
 Console.WriteLine($"after next: {host.Wallpaper.Shown} | {vm.Wallpapers.Status}");
 foreach (var item in vm.Wallpapers.Playlist.ToList()) item.RemoveCommand.Execute(null);
+// Two screens: the shared wallpaper is a preset, and the right screen gets a playlist of its own.
+vm.Wallpapers.Scenes.First(sc => sc.Id == "lava-lamp").ChooseCommand.Execute(null);
+vm.Wallpapers.UseScreens([new(@"\\.\DISPLAY1", "Screen 1 (DELL S3222DGM)", new PixelRect(0, 0, 2560, 1440), true), new(@"\\.\DISPLAY2", "Screen 2 (ASUS VG24VQ1B)", new PixelRect(2560, 0, 1920, 1080), false)]);
+Thread.Sleep(300); Dispatcher.UIThread.RunJobs(); Shoot("05j-wallpapers-screens");
+vm.Wallpapers.Screens[2].ChooseCommand.Execute(null); Dispatcher.UIThread.RunJobs(); Shoot("05k-wallpapers-screen-follows");
+vm.Wallpapers.GiveScreenItsOwnCommand.Execute(null);
+vm.Wallpapers.SetSourceCommand.Execute("Playlist");
+foreach (var address in new[] { "example.com/clock", "example.org/rain" }) { vm.Wallpapers.PlaylistAddress = address; vm.Wallpapers.AddAddressToPlaylistCommand.Execute(null); }
+Thread.Sleep(800); Dispatcher.UIThread.RunJobs(); Shoot("05l-wallpapers-screen-own");
+Console.WriteLine($"per screen: {vm.Wallpapers.Status} | groups {host.Wallpaper.Groups.Count} | screen 2 shows {host.Wallpaper.ShownFor(@"\\.\DISPLAY2")} | shared shows {host.Wallpaper.Shown} | shared playlist {host.Settings.WallpaperPlaylist.Count} items | feed {MyRGB.Core.Wallpaper.WallpaperFeed.Peek()?.Width}x{MyRGB.Core.Wallpaper.WallpaperFeed.Peek()?.Height}");
+vm.Wallpapers.Screens[0].ChooseCommand.Execute(null); Dispatcher.UIThread.RunJobs(); Shoot("05m-wallpapers-every-screen");
+Console.WriteLine($"every screen: source {vm.Wallpapers.Source} | {vm.Wallpapers.ScreenNote}");
+vm.Wallpapers.Screens[2].ChooseCommand.Execute(null);
+Console.WriteLine($"back on screen 2: source {vm.Wallpapers.Source}, {vm.Wallpapers.Playlist.Count} in its playlist");
+vm.Wallpapers.UseSameAsOthersCommand.Execute(null); Thread.Sleep(300); Dispatcher.UIThread.RunJobs();
+Console.WriteLine($"same again: groups {host.Wallpaper.Groups.Count} | {vm.Wallpapers.Status}");
+vm.Wallpapers.UseScreens([]);
 vm.Wallpapers.On = false; vm.Wallpapers.SetSourceCommand.Execute("Lights");
 vm.SelectedTab = MainViewModel.DevicesTab; Shoot("06-devices");
 vm.DevicesGrid = true; Shoot("06a-devices-grid"); vm.DevicesGrid = false;

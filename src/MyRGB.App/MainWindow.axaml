@@ -718,7 +718,35 @@
 
             <ScrollViewer>
               <StackPanel Spacing="16">
-                <Border Classes="panel" Padding="18,16">
+                <Border Classes="panel" Padding="18,16" IsVisible="{Binding Wallpapers.ManyScreens}">
+                  <StackPanel Spacing="12">
+                    <TextBlock Classes="section" Text="Screens" />
+                    <ItemsControl ItemsSource="{Binding Wallpapers.Screens}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WallpaperScreenViewModel">
+                          <Button Classes="ghost" Classes.accent="{Binding IsSelected}" Command="{Binding ChooseCommand}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                              <TextBlock Text="· its own" IsVisible="{Binding HasOwn}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding Wallpapers.ScreenNote}" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Button Classes="accent" Content="Give this screen its own wallpaper" Command="{Binding Wallpapers.GiveScreenItsOwnCommand}"
+                              IsVisible="{Binding Wallpapers.TargetFollows}" />
+                      <Button Classes="ghost" Content="Show the same as the other screens" Command="{Binding Wallpapers.UseSameAsOthersCommand}"
+                              IsVisible="{Binding Wallpapers.TargetIsScreen}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
+
+                <Border Classes="panel" Padding="18,16" IsVisible="{Binding Wallpapers.Editing}">
                   <StackPanel Spacing="12">
                     <TextBlock Classes="section" Text="What the wallpaper shows" />
                     <WrapPanel ItemSpacing="8" LineSpacing="8">
@@ -792,7 +820,7 @@
                         <TextBlock Classes="muted" Text="{Binding Wallpapers.VideoName}" VerticalAlignment="Center" />
                       </StackPanel>
                       <TextBlock Classes="muted" TextWrapping="Wrap"
-                                 Text="Plays on a loop, without sound, filling each screen. MP4 (H.264) always works; HEVC, VP9 and AV1 videos need Microsoft's free video extensions from the Store." />
+                                 Text="Plays on a loop, without sound, filling each screen. MP4 (H.264) always works; HEVC, VP9 and AV1 videos need Microsoft's free video extensions from the Store. Two different videos on two screens is twice the work for your PC." />
                     </StackPanel>
 
                     <StackPanel Spacing="10" IsVisible="{Binding Wallpapers.FromWeb}">

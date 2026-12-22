@@ -149,6 +149,10 @@ public sealed class AppSettings
     /// <summary>The playlist picks its next item at random instead of in order.</summary>
     public bool WallpaperPlaylistShuffle { get; set; }
 
+    /// <summary>Screens with a wallpaper of their own, by Windows' device name for them (\\.\DISPLAY2). Screens not
+    /// listed show the wallpaper above. Each entry is replaced whole, never changed in place (the wallpaper thread reads them).</summary>
+    public List<MyRGB.App.Services.Wallpaper.ScreenWallpaper> WallpaperScreens { get; set; } = [];
+
     /// <summary>The look, by <see cref="ThemeManager"/> id. Notebook unless picked otherwise.</summary>
     public string Theme { get; set; } = ThemeManager.DefaultId;
 

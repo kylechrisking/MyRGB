@@ -44,6 +44,36 @@ public class WallpaperTests
     }
 
     [Fact]
+    public void Screens_showing_different_things_feed_the_lights_side_by_side()
+    {
+        // Two 100x100 screens side by side: the left fills with a red picture, the right spans an effect
+        // that is green on its left half and blue on its right.
+        var red = new WallpaperFrame(1, 1, [new(255, 0, 0)]);
+        var effect = new WallpaperFrame(2, 1, [new(0, 255, 0), new(0, 0, 255)]);
+        var left = new ScreenArea(0, 0, 100, 100);
+        var right = new ScreenArea(100, 0, 100, 100);
+        var frame = WallpaperComposer.Compose(new ScreenArea(0, 0, 200, 100),
+            [new ScreenPart(left, left, red, Fills: true), new ScreenPart(right, right, effect, Fills: false)], width: 8);
+
+        Assert.NotNull(frame);
+        Assert.Equal(4, frame.Height);
+        Assert.Equal(new Rgb(255, 0, 0), frame.Sample(0.1, 0.5, 0));
+        Assert.Equal(new Rgb(0, 255, 0), frame.Sample(0.6, 0.5, 0));
+        Assert.Equal(new Rgb(0, 0, 255), frame.Sample(0.9, 0.5, 0));
+    }
+
+    [Fact]
+    public void A_screen_with_nothing_to_show_stays_black_in_the_lights_frame()
+    {
+        var left = new ScreenArea(0, 0, 100, 100);
+        var right = new ScreenArea(100, 0, 100, 100);
+        var frame = WallpaperComposer.Compose(new ScreenArea(0, 0, 200, 100),
+            [new ScreenPart(left, left, new WallpaperFrame(1, 1, [new(255, 255, 255)]), true), new ScreenPart(right, right, null, false)], width: 4);
+        Assert.Equal(Rgb.Black, frame!.Sample(0.9, 0.5, 0));
+        Assert.Null(WallpaperComposer.Compose(new ScreenArea(0, 0, 200, 100), [new ScreenPart(right, right, null, false)]));
+    }
+
+    [Fact]
     public void Vividness_pushes_colors_away_from_grey()
     {
         var dull = new Rgb(140, 110, 110);
