@@ -37,3 +37,13 @@ public interface IHardwareRescan
     /// <summary>Start the backend's own scan. Returns once asked; the provider raises DevicesChanged when it's done.</summary>
     Task RescanHardwareAsync(CancellationToken ct = default);
 }
+
+/// <summary>
+/// A provider that reaches its devices through another program (OpenRGB). It can tell "that program
+/// isn't on this PC" apart from "it's there but not answering", so MyRGB can say which one it is.
+/// </summary>
+public interface IProgramBackedProvider
+{
+    /// <summary>True once a connect attempt failed and there was nothing to start: no program, no task.</summary>
+    bool ProgramMissing { get; }
+}

@@ -115,6 +115,29 @@ void Shoot(string name)
     Console.WriteLine($"{name}: {(frame is null ? "no frame" : "ok")}");
 }
 
+if (args.Length > 2 && args[2] == "firstrun")
+{
+    // A new user's first minute: still looking, found nothing, OpenRGB missing, OpenRGB silent.
+    vm.Welcome?.SkipCommand.Execute(null);
+    void State(string name, bool none, ProviderStatus? status, bool missing)
+    {
+        FakeProvider.NoDevices = none; FakeProvider.StatusOverride = status; FakeProvider.Missing = missing;
+        host.Devices.RefreshAsync().GetAwaiter().GetResult();
+        Dispatcher.UIThread.RunJobs();
+        Console.WriteLine($"{name}: {vm.Search} | {vm.HomeSummary} | {vm.ProviderStatus} | alerts: {string.Join(" / ", vm.Alerts.Select(a => a.Text[..Math.Min(40, a.Text.Length)]))}");
+        vm.SelectedTab = MainViewModel.HomeTab; Shoot($"firstrun-{name}-home");
+        vm.SelectedTab = MainViewModel.DevicesTab; Shoot($"firstrun-{name}-devices");
+    }
+    State("looking", true, ProviderStatus.Connecting, false);
+    State("nothing", true, null, false);
+    State("missing", true, ProviderStatus.Error, true);
+    State("silent", true, ProviderStatus.Error, false);
+    State("some-but-missing", false, ProviderStatus.Error, true);
+    State("found", false, null, false);
+    window.AllowClose = true; window.Close(); host.Shutdown();
+    return;
+}
+
 if (args.Length > 2 && args[2] == "switch")
 {
     // Change looks while the window is up, the way Match Windows does at sunrise and sunset.
@@ -383,16 +406,27 @@ window.Close();
 host.Shutdown();
 
 /// <summary>Stand-ins shaped like a typical desk: keyboard, mouse, headset, RAM, fan hub, board.</summary>
-sealed class FakeProvider : IDeviceProvider
+sealed class FakeProvider : IDeviceProvider, IProgramBackedProvider
 {
+    // "firstrun" snapshots: what a new user sees before anything is found, or when OpenRGB is missing or silent.
+    public static bool NoDevices;
+    public static ProviderStatus? StatusOverride;
+    public static bool Missing;
+
     public string Id => "fake";
     public string DisplayName => "Demo devices";
     public int Priority => 0;
-    public ProviderStatus Status => ProviderStatus.Connected;
-    public string? StatusMessage => "11 devices";
+    public ProviderStatus Status => StatusOverride ?? ProviderStatus.Connected;
+    public string? StatusMessage => Status switch
+    {
+        ProviderStatus.Connecting => "starting up and checking your hardware",
+        ProviderStatus.Error => Missing ? "not installed" : "not answering, trying again",
+        _ => NoDevices ? "found nothing" : "found 11 devices",
+    };
+    public bool ProgramMissing => Missing;
     public event EventHandler? DevicesChanged { add { } remove { } }
 
-    public Task<IReadOnlyList<IRgbDevice>> DiscoverAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<IRgbDevice>>(
+    public Task<IReadOnlyList<IRgbDevice>> DiscoverAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<IRgbDevice>>(NoDevices ? [] :
     [
         new FakeScreenKeyboard(Grid(20, 6)),
         new FakeDevice("Razer Basilisk V3 Pro (Wireless)", "Razer", DeviceType.Mouse,

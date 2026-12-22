@@ -28,7 +28,7 @@ public sealed class OpenRgbOptions
 /// OpenRGB supports (including SMBus RAM and GPUs) shows up here. Native providers, when added,
 /// get a higher <see cref="Priority"/> and take over the same hardware.
 /// </summary>
-public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
+public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan, IProgramBackedProvider
 {
     public const string ProviderId = "openrgb";
 
@@ -57,6 +57,9 @@ public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
     public ProviderStatus Status { get; private set; } = ProviderStatus.Stopped;
     public string? StatusMessage { get; private set; }
 
+    /// <inheritdoc />
+    public bool ProgramMissing { get; private set; }
+
     public event EventHandler? DevicesChanged;
 
     /// <summary>OpenRGB scans once at start; a wireless headset switched on later only appears after this.</summary>
@@ -83,7 +86,7 @@ public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
             {
                 if (_client is not null) await _client.DisposeAsync();
                 _client = null;
-                SetStatus(ProviderStatus.Connecting, "Connecting to OpenRGB");
+                SetStatus(ProviderStatus.Connecting, "starting up");
                 _client = await ConnectOrLaunchAsync(ct);
                 _client.DeviceListUpdated += OnServerDeviceListUpdated;
                 _client.Disconnected += OnDisconnected;
@@ -111,12 +114,16 @@ public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
                 }
             }
 
-            SetStatus(ProviderStatus.Connected, $"{devices.Count} devices (protocol v{client.ProtocolVersion})");
+            _log.LogInformation("OpenRGB has {Count} devices (protocol v{Version})", devices.Count, client.ProtocolVersion);
+            ProgramMissing = false;
+            SetStatus(ProviderStatus.Connected, Found(devices.Count));
             return devices;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            SetStatus(ProviderStatus.Error, ex.Message);
+            ProgramMissing = ex is SocketException && NothingToStart();
+            _log.LogWarning("Couldn't reach OpenRGB: {Reason}", ex.Message);
+            SetStatus(ProviderStatus.Error, ProgramMissing ? "not installed" : "not answering, trying again");
             ScheduleReconnect();
             throw;
         }
@@ -179,6 +186,22 @@ public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
         && DateTime.UtcNow - _lastTaskLaunch > TimeSpan.FromMinutes(1) // the task's process isn't ours to watch
         && (TaskExists() || _options.ExecutablePath is { } exe && File.Exists(exe));
 
+    internal static string Found(int count) => count switch
+    {
+        0 => "found nothing",
+        1 => "found 1 device",
+        _ => $"found {count} devices",
+    };
+
+    /// <summary>True when MyRGB is meant to start OpenRGB itself but has neither a program nor a task to start.</summary>
+    private bool NothingToStart()
+    {
+        if (!_options.AutoStart || _options.Host is not ("127.0.0.1" or "localhost")) return false; // the user runs their own
+        if (_options.ExecutablePath is { } exe && File.Exists(exe)) return false;
+        try { return !TaskExists(); }
+        catch (Exception) { return true; } // no schtasks (not Windows): there's no task either
+    }
+
     private bool TaskExists() => _options.LaunchTask is { } task && RunSchtasks("/query", "/tn", task) == 0;
 
     private static int RunSchtasks(params string[] args)
@@ -197,14 +220,14 @@ public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
         if (TaskExists())
         {
             _log.LogInformation("Starting OpenRGB server via scheduled task {Task}", _options.LaunchTask);
-            SetStatus(ProviderStatus.Connecting, "Starting OpenRGB (scanning hardware)");
+            SetStatus(ProviderStatus.Connecting, "starting up and checking your hardware");
             _lastTaskLaunch = DateTime.UtcNow;
             if (RunSchtasks("/run", "/tn", _options.LaunchTask!) == 0) return;
             _log.LogWarning("Scheduled task {Task} failed to start; launching OpenRGB directly", _options.LaunchTask);
         }
         if (_options.ExecutablePath is not { } exe || !File.Exists(exe)) return;
         _log.LogInformation("Starting OpenRGB server: {Exe}", exe);
-        SetStatus(ProviderStatus.Connecting, "Starting OpenRGB (scanning hardware)");
+        SetStatus(ProviderStatus.Connecting, "starting up and checking your hardware");
         _startedServer = Process.Start(new ProcessStartInfo(exe)
         {
             ArgumentList = { "--server", "--server-port", _options.Port.ToString() },
@@ -229,7 +252,7 @@ public sealed class OpenRgbProvider : IDeviceProvider, IHardwareRescan
     private void OnDisconnected(Exception? error)
     {
         MyRGB.Core.Disconnects.Warn(_log, error, "Lost connection to OpenRGB");
-        SetStatus(ProviderStatus.Error, "Disconnected from OpenRGB");
+        SetStatus(ProviderStatus.Error, "lost touch, trying again");
         DevicesChanged?.Invoke(this, EventArgs.Empty); // drops the dead devices
     }
 
